@@ -23,8 +23,10 @@ data/corpus/raw/
 data/processed/
 data/index/
 
-# Evaluation outputs
-evals/results/
+# Evaluation outputs (track canonical published Phase 5 artifacts)
+evals/results/*
+!evals/results/EVALUATION_REPORT.md
+!evals/results/eval_report.json
 
 # Secrets & environment
 .env
