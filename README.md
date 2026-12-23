@@ -8,8 +8,8 @@ Domain-authoritative **U.S. Public Higher-Education and Federal Fiscal Governanc
 
 ## Live Public Endpoints
 
-- **Free Web Demo (Hugging Face Static Space):** https://huggingface.co/spaces/leomota79/public-fiscal-mcp-rag *(instant client-side search, exact CFR/IPEDS lookup, rule comparison, and explicit abstention — \$0 server cost)*
-- **Public Federal Corpus Dataset (Hugging Face Hub):** https://huggingface.co/datasets/leomota79/public-fiscal-corpus *(1,055 verified U.S. federal chunks + manifest + SHA-256 checksums)*
+- **Free Web Demo (Hugging Face Static Space):** https://huggingface.co/spaces/leomota-ai/public-fiscal-mcp-rag *(instant client-side search, exact CFR/IPEDS lookup, rule comparison, and explicit abstention — \$0 server cost)*
+- **Public Federal Corpus Dataset (Hugging Face Hub):** https://huggingface.co/datasets/leomota-ai/public-fiscal-corpus *(1,055 verified U.S. federal chunks + manifest + SHA-256 checksums)*
 - **Permanent Archival DOI (Zenodo):** https://doi.org/10.5281/zenodo.25580567
 - **Local & Self-Hosted MCP Server:** see [`docs/mcp-connection-guide.md`](docs/mcp-connection-guide.md) for Claude Desktop, Cursor, and Antigravity (`stdio` and Streamable HTTP)
 

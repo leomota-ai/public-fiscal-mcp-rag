@@ -21,7 +21,7 @@ chunks (`17 U.S.C. § 105`)** for public higher-education and federal fiscal gov
 
 ## Related Resources
 
-- **Hugging Face Dataset:** https://huggingface.co/datasets/leomota79/public-fiscal-corpus
+- **Hugging Face Dataset:** https://huggingface.co/datasets/leomota-ai/public-fiscal-corpus
 - **Source Code & MCP Server (`stdio` / Streamable HTTP):** https://github.com/leomota-ai/public-fiscal-mcp-rag
 
 This static demo runs client-side BM25 search, exact CFR section and IPEDS variable lookups,
