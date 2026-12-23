@@ -70,6 +70,7 @@ all = [
 public-fiscal-corpus = "public_fiscal_mcp.corpus.cli:main"
 public-fiscal-mcp = "public_fiscal_mcp.mcp_server.server:main"
 public-fiscal-demo = "public_fiscal_mcp.demo.app:main"
+public-fiscal-eval = "public_fiscal_mcp.evaluation.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/public_fiscal_mcp"]

@@ -71,6 +71,26 @@ See [`docs/mcp-connection-guide.md`](docs/mcp-connection-guide.md) for Claude De
 
 See [`docs/deployment-guide.md`](docs/deployment-guide.md) for the full $0-cost Hugging Face Dataset, Space, GitHub release, and Zenodo DOI workflow.
 
+### 4. Reproducible Evaluation Suite (Phase 5)
+
+```powershell
+# Run the 42-case curated evaluation (offline baselines vs. Public Fiscal MCP-RAG)
+.\.venv\Scripts\python.exe -m public_fiscal_mcp.evaluation.cli `
+  --data-dir data `
+  --eval-file evals/curated_questions.jsonl `
+  --output-dir evals/results `
+  --embedder sentence-transformers `
+  --embedding-model BAAI/bge-small-en-v1.5
+```
+
+Latest verified results on **1,055 indexed federal chunks** ([full report](evals/results/EVALUATION_REPORT.md)):
+
+| System | Citation Hit@k | Citation Precision | Groundedness | Abstention Acc. | Unsupported Ans. | Mean Latency |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `vanilla_bm25` | 100.0% | 48.8% | 99.5% | 81.0% | 100.0% | 8.88 ms |
+| `vanilla_dense` | 91.2% | 49.4% | 96.6% | 81.0% | 100.0% | 8.47 ms |
+| `public_fiscal_mcp_rag` | **97.1%** | **62.9%** | **96.6%** | **97.6%** | **0.0%** | **7.70 ms** |
+
 ### Quality Checks
 
 ```powershell
@@ -89,7 +109,7 @@ Raw federal downloads (`data/corpus/raw/`) and processed JSONL/index artifacts (
 | **Phase 2** | Hybrid retrieval (BM25 + dense embeddings + RRF), strict metadata filters, citation-grounded answer engine with explicit abstention | Completed |
 | **Phase 3** | Decoupled LLM-free MCP tool layer + official Python MCP SDK server (`Streamable HTTP` + `stdio`) with per-IP rate limiting + [connection guide](docs/mcp-connection-guide.md) | Completed |
 | **Phase 4** | Public Hugging Face Dataset packager + free Gradio ZeroGPU Space (`mcp_server=True`) + GitHub release / Zenodo DOI metadata + [deployment guide](docs/deployment-guide.md) | Completed |
-| **Phase 5** | Lean 30–50 case evaluation suite (citation accuracy, faithfulness, abstention) + scientific manuscript | Planned |
+| **Phase 5** | Lean 42-case evaluation suite (`evals/`), reproducible CLI runner, empirical report ([results](evals/results/EVALUATION_REPORT.md)), and scientific manuscript draft | Completed (draft in WIP) |
 
 ## License
 
