@@ -1,6 +1,5 @@
 # Public Fiscal MCP-RAG — Hugging Face Spaces dependencies
-# Install the package from your tagged GitHub release (replace <user>/<repo>) or vendor a wheel:
-# public-fiscal-mcp-rag @ git+https://github.com/<user>/<repo>.git@v0.1.0
+public-fiscal-mcp-rag @ git+https://github.com/leomota-ai/public-fiscal-mcp-rag.git@v0.1.1
 
 gradio[mcp]>=5.28.0,<6.0.0
 huggingface_hub>=0.25.0

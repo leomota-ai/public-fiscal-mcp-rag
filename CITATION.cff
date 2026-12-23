@@ -6,8 +6,8 @@ type: software
 authors:
   - family-names: Mota
     given-names: Lucas
-version: 0.1.0
-date-released: "2026-12-22"
+version: 0.1.1
+date-released: "2026-12-23"
 license: Apache-2.0
 keywords:
   - model-context-protocol

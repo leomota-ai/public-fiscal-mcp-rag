@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Public Fiscal MCP-RAG — U.S. Federal Fiscal Governance Hub</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand">
+          <h1>&#127963; Public Fiscal MCP-RAG</h1>
+          <p class="subtitle">
+            Citation-grounded U.S. public higher-education &amp; federal fiscal governance corpus
+            (<code>17 U.S.C. § 105</code>)
+          </p>
+        </div>
+        <nav class="header-links" aria-label="Project links">
+          <a
+            class="pill-link"
+            href="https://huggingface.co/datasets/leomota79/public-fiscal-corpus"
+            target="_blank"
+            rel="noopener noreferrer"
+            >HF Dataset</a
+          >
+          <a
+            class="pill-link"
+            href="https://github.com/leomota-ai/public-fiscal-mcp-rag"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub &amp; MCP Server</a
+          >
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="disclaimer-banner" role="note">
+        <strong>Human-in-the-Loop Disclaimer:</strong> Research and fiscal governance
+        decision-support tool. All indexed records are U.S. federal government public-domain works
+        (<code>17 U.S.C. § 105</code>). This tool does <strong>not</strong> constitute legal,
+        accounting, audit, or official OMB, GAO, NCES, or NIST guidance. Always verify citations
+        against the linked federal publication.
+      </div>
+
+      <div id="corpus-status" class="status-bar">Loading indexed federal corpus bundle...</div>
+
+      <div class="tabs" role="tablist" aria-label="Workspace tabs">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="search">
+          Search Federal Guidance
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="lookup">
+          Exact CFR &amp; IPEDS Lookup
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="compare">
+          Compare Rules
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="provenance">
+          Corpus Provenance &amp; MCP
+        </button>
+      </div>
+
+      <!-- Tab 1: Search -->
+      <section id="tab-search" class="tab-panel active" role="tabpanel">
+        <div class="card">
+          <h2>Search Official Federal Guidance</h2>
+          <p class="helper-text">
+            Client-side BM25 search with strict source filters, cross-reference resolution, and
+            explicit abstention when evidence coverage is insufficient. Zero server cost.
+          </p>
+          <form id="search-form">
+            <div class="field-row">
+              <label>
+                Question or regulatory topic
+                <input
+                  id="search-query"
+                  type="text"
+                  placeholder="e.g., What is the de minimis indirect cost rate under 2 CFR 200.414(f)?"
+                  required
+                />
+              </label>
+              <label style="flex: 0 1 240px">
+                Source filter
+                <select id="search-source">
+                  <option value="">All Federal Sources (1,055 chunks)</option>
+                  <option value="2_cfr_part_200">2 CFR Part 200 (OMB Uniform Guidance)</option>
+                  <option value="gao_green_book">GAO Green Book (GAO-25-107721)</option>
+                  <option value="ipeds_finance_gasb">IPEDS Finance GASB F1A (FY2023)</option>
+                </select>
+              </label>
+              <label style="flex: 0 1 110px">
+                Top-k
+                <select id="search-topk">
+                  <option value="3">3</option>
+                  <option value="5" selected>5</option>
+                  <option value="8">8</option>
+                  <option value="10">10</option>
+                </select>
+              </label>
+              <button class="primary-btn" type="submit">Search</button>
+            </div>
+          </form>
+
+          <div class="examples-row">
+            <span class="examples-label">Try an example:</span>
+            <button
+              type="button"
+              class="chip-btn"
+              data-example-query="What is the de minimis indirect cost rate under 2 CFR 200.414(f)?"
+              data-example-source="2_cfr_part_200"
+            >
+              2 CFR § 200.414(f) de minimis
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              data-example-query="What Federal award expenditure threshold triggers a Single Audit?"
+              data-example-source="2_cfr_part_200"
+            >
+              Single Audit $1M threshold
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              data-example-query="Principle 17 remediate internal control deficiencies timely"
+              data-example-source="gao_green_book"
+            >
+              GAO Principle 17 remediation
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              data-example-query="F1B05 sales and services of auxiliary enterprises discounts allowances"
+              data-example-source="ipeds_finance_gasb"
+            >
+              IPEDS F1B05 auxiliary enterprises
+            </button>
+            <button
+              type="button"
+              class="chip-btn oos"
+              data-example-query="How do I configure Anaplan Polaris hyperblock formulas for tuition forecasting?"
+              data-example-source=""
+            >
+              Out-of-scope test (Abstention)
+            </button>
+          </div>
+        </div>
+        <div id="search-results" class="results-area"></div>
+      </section>
+
+      <!-- Tab 2: Exact Lookup -->
+      <section id="tab-lookup" class="tab-panel" role="tabpanel">
+        <div class="compare-grid">
+          <div class="card">
+            <h2>Exact 2 CFR Part 200 Lookup</h2>
+            <p class="helper-text">
+              Retrieve an exact section or subsection (e.g., <code>200.414(f)</code>,
+              <code>200.501(a)</code>, <code>200.303</code>, <code>200.439(b)</code>) with
+              cross-reference resolution.
+            </p>
+            <form id="cfr-form">
+              <div class="field-row">
+                <label>
+                  CFR section or subsection
+                  <input id="cfr-input" type="text" value="200.414(f)" required />
+                </label>
+                <button class="primary-btn" type="submit">Lookup Section</button>
+              </div>
+            </form>
+            <div id="cfr-results" class="results-area"></div>
+          </div>
+
+          <div class="card">
+            <h2>Exact IPEDS GASB Variable Lookup</h2>
+            <p class="helper-text">
+              Retrieve an exact FY2023 F1A variable code (e.g., <code>F1A01</code>,
+              <code>F1A16</code>, <code>F1B05</code>, <code>F1C19DP</code>, <code>F1E12</code>).
+            </p>
+            <form id="ipeds-form">
+              <div class="field-row">
+                <label>
+                  IPEDS variable code
+                  <input id="ipeds-input" type="text" value="F1A01" required />
+                </label>
+                <button class="primary-btn" type="submit">Lookup Variable</button>
+              </div>
+            </form>
+            <div id="ipeds-results" class="results-area"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Compare Rules -->
+      <section id="tab-compare" class="tab-panel" role="tabpanel">
+        <div class="card">
+          <h2>Side-by-Side Federal Rule Comparison</h2>
+          <p class="helper-text">
+            Compare how two official federal sources address internal controls, documentation,
+            fraud risk, or grants side by side.
+          </p>
+          <form id="compare-form">
+            <div class="field-grid">
+              <label>
+                Comparison topic
+                <input
+                  id="compare-topic"
+                  type="text"
+                  value="internal controls monitoring and compliance"
+                  required
+                />
+              </label>
+              <label>
+                Source A
+                <select id="compare-source-a">
+                  <option value="2_cfr_part_200" selected>2 CFR Part 200</option>
+                  <option value="gao_green_book">GAO Green Book</option>
+                  <option value="ipeds_finance_gasb">IPEDS Finance GASB F1A</option>
+                </select>
+              </label>
+              <label>
+                Source B
+                <select id="compare-source-b">
+                  <option value="2_cfr_part_200">2 CFR Part 200</option>
+                  <option value="gao_green_book" selected>GAO Green Book</option>
+                  <option value="ipeds_finance_gasb">IPEDS Finance GASB F1A</option>
+                </select>
+              </label>
+            </div>
+            <button class="primary-btn" type="submit">Compare Sources</button>
+          </form>
+        </div>
+        <div id="compare-results" class="results-area"></div>
+      </section>
+
+      <!-- Tab 4: Provenance & MCP -->
+      <section id="tab-provenance" class="tab-panel" role="tabpanel">
+        <div class="card">
+          <h2>Official Federal Corpus Manifest (<code>17 U.S.C. § 105</code>)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Source ID</th>
+                  <th>Title</th>
+                  <th>Agency</th>
+                  <th>Version / Date</th>
+                  <th>Chunks</th>
+                  <th>SHA-256</th>
+                  <th>Official URL</th>
+                </tr>
+              </thead>
+              <tbody id="manifest-tbody">
+                <tr>
+                  <td colspan="7">Loading manifest...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Phase 5 Evaluation Highlights (Hybrid BM25 + FAISS Engine)</h2>
+          <p class="helper-text">
+            Measured on 42 curated federal fiscal governance cases across all 1,055 indexed chunks
+            (<code>BAAI/bge-small-en-v1.5</code>, <code>rank-bm25</code>, <code>faiss</code>,
+            <code>top_k = 5</code>). Full audit available in the GitHub repository under
+            <code>evals/results/EVALUATION_REPORT.md</code>.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>System</th>
+                  <th>Citation Hit@k</th>
+                  <th>Citation Precision</th>
+                  <th>Groundedness</th>
+                  <th>Abstention Acc.</th>
+                  <th>Unsupported Ans.</th>
+                  <th>Mean Latency</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>vanilla_bm25</code></td>
+                  <td>100.0%</td>
+                  <td>48.8%</td>
+                  <td>99.5%</td>
+                  <td>81.0%</td>
+                  <td>100.0%</td>
+                  <td>8.88 ms</td>
+                </tr>
+                <tr>
+                  <td><code>vanilla_dense</code></td>
+                  <td>91.2%</td>
+                  <td>49.4%</td>
+                  <td>96.6%</td>
+                  <td>81.0%</td>
+                  <td>100.0%</td>
+                  <td>8.47 ms</td>
+                </tr>
+                <tr>
+                  <td><strong><code>public_fiscal_mcp_rag</code></strong></td>
+                  <td><strong>97.1%</strong></td>
+                  <td><strong>62.9%</strong></td>
+                  <td><strong>96.6%</strong></td>
+                  <td><strong>97.6%</strong></td>
+                  <td><strong>0.0%</strong></td>
+                  <td><strong>7.70 ms</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Connect via Model Context Protocol (MCP)</h2>
+          <p class="helper-text">
+            Run the full hybrid BM25 + FAISS MCP server locally with Claude Desktop, Cursor, or
+            Antigravity (see <code>docs/mcp-connection-guide.md</code> in the repository):
+          </p>
+          <pre class="code-block"><code>{
+  "mcpServers": {
+    "public-fiscal-rag": {
+      "command": "public-fiscal-mcp",
+      "args": ["--transport", "stdio", "--data-dir", "/path/to/data"]
+    }
+  }
+}</code></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Licensed under Apache-2.0 | Corpus: U.S. Federal Public Domain (17 U.S.C. § 105)</span>
+      <span>Static browser demo &mdash; zero server LLM cost</span>
+    </footer>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

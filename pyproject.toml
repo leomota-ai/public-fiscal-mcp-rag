@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "public-fiscal-mcp-rag"
-version = "0.1.0"
+version = "0.1.1"
 description = "Domain-authoritative U.S. public higher-education and federal fiscal governance knowledge hub delivered via MCP server and hierarchical citation-grounded RAG."
 readme = "README.md"
 license = { text = "Apache-2.0" }
