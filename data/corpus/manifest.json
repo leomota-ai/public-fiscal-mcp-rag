@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-22T22:06:40.564559Z",
+  "sources": [
+    {
+      "source_doc": "2_cfr_part_200",
+      "module": "compliance",
+      "title": "2 CFR Part 200 — Uniform Administrative Requirements, Cost Principles, and Audit Requirements for Federal Awards",
+      "issuing_agency": "Office of Management and Budget (OMB) / eCFR",
+      "public_domain_basis": "17 U.S.C. § 105",
+      "official_url": "https://www.ecfr.gov/api/versioner/v1/full/2026-12-18/title-2.xml?part=200",
+      "version_label": "2026-12-18",
+      "effective_date": "2026-12-18",
+      "fiscal_year": 2026,
+      "retrieved_at": "2026-12-22",
+      "local_filename": "2_cfr_part_200_2026-12-18.xml",
+      "sha256": "8d8c6e6557cec215425c6f5aaa0b5ed6823080d19e7ce1acb2804c84d9c3ee7d",
+      "byte_size": 710427,
+      "chunk_count": 779,
+      "notes": "Fetched via eCFR Versioner API XML preserving Subpart -> Section -> Subsection hierarchy."
+    },
+    {
+      "source_doc": "gao_green_book",
+      "module": "compliance",
+      "title": "Standards for Internal Control in the Federal Government (Green Book, 2025 Revision)",
+      "issuing_agency": "U.S. Government Accountability Office (GAO)",
+      "public_domain_basis": "17 U.S.C. § 105",
+      "official_url": "https://www.gao.gov/assets/gao-25-107721.pdf",
+      "version_label": "GAO-25-107721",
+      "effective_date": "2025-05-01",
+      "fiscal_year": 2025,
+      "retrieved_at": "2026-12-22",
+      "local_filename": "gao_green_book_2025_gao-25-107721.pdf",
+      "sha256": "0bdd20ea2c528a372b6b0a4f6550256baff2b003a9417d60d23a923317d4aa86",
+      "byte_size": 3835751,
+      "chunk_count": 131,
+      "notes": "Official GAO Green Book PDF (GAO-25-107721), parsed with page-level hierarchy."
+    },
+    {
+      "source_doc": "ipeds_finance_gasb",
+      "module": "higher_ed",
+      "title": "NCES IPEDS Finance Data Dictionary — F1A Public Institutions Using GASB (FY2023)",
+      "issuing_agency": "National Center for Education Statistics (NCES)",
+      "public_domain_basis": "17 U.S.C. § 105",
+      "official_url": "https://nces.ed.gov/ipeds/datacenter/data/F2223_F1A_Dict.zip",
+      "version_label": "FY2023-F1A",
+      "effective_date": null,
+      "fiscal_year": 2023,
+      "retrieved_at": "2026-12-22",
+      "local_filename": "ipeds_finance_gasb_f1a_fy2023_dict.zip",
+      "sha256": "c2d052827b48075fce820dd6dd6141055f9dd7be76f1c93d6ec1613214be576e",
+      "byte_size": 50453,
+      "chunk_count": 145,
+      "notes": "Official NCES IPEDS F1A data dictionary workbook (XLSX in ZIP) containing variable codes and GASB reporting definitions for public degree-granting institutions."
+    }
+  ]
+}

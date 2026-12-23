@@ -1,0 +1,18 @@
+[
+  {
+    "term": "Operating revenues (GASB)",
+    "definition": "For public institutions using GASB standards, revenues from exchange transactions that are central to the institution's mission, such as tuition and fees net of scholarship allowances.",
+    "component": "Finance",
+    "variable_code": "F1B01"
+  },
+  {
+    "term": "Unrestricted net assets (FASB)",
+    "definition": "For private nonprofit institutions using FASB standards only, net assets not subject to donor-imposed restrictions.",
+    "component": "Finance"
+  },
+  {
+    "term": "Academic year",
+    "definition": "The period of time generally extending from September to June; usually equated to 2 semesters or trimesters, 3 quarters, or the period covered by a 4-1-4 calendar system.",
+    "component": "Institutional Characteristics"
+  }
+]

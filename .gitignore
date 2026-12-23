@@ -1,0 +1,39 @@
+# Python & virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Packaging & build artifacts
+dist/
+build/
+*.egg-info/
+*.egg
+
+# Testing, linting & typing caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local corpus raw downloads & processed indices (MANIFEST.md and manifest.json stay tracked)
+data/corpus/raw/
+data/processed/
+data/index/
+
+# Evaluation outputs
+evals/results/
+
+# Secrets & environment
+.env
+.env.*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+
+# Private development notes and drafts (never synced to GitHub)
+private/
+.agents/

@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "Public Fiscal MCP-RAG: Domain-Authoritative U.S. Public Higher-Education and Fiscal Governance Knowledge Hub"
+message: "If you use this software or corpus pipeline in your research or institutional governance workflows, please cite it using the metadata below."
+abstract: "A pluggable, LLM-free Model Context Protocol (MCP) server, Hugging Face Dataset packager, and free Gradio web demo backed by hierarchical, citation-grounded Retrieval-Augmented Generation (RAG) over exclusively U.S. federal public-domain fiscal governance sources (17 U.S.C. § 105): 2 CFR Part 200 (OMB Uniform Guidance), GAO Green Book, and NCES IPEDS Finance (GASB)."
+type: software
+authors:
+  - family-names: Mota
+    given-names: Lucas
+version: 0.1.0
+date-released: "2026-12-22"
+license: Apache-2.0
+keywords:
+  - model-context-protocol
+  - mcp
+  - rag
+  - public-finance
+  - higher-education
+  - 2-cfr-200
+  - gao-green-book
+  - ipeds
+  - gasb
