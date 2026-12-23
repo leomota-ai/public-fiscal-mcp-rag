@@ -1,5 +1,7 @@
 # Public Fiscal MCP-RAG
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25580567.svg)](https://doi.org/10.5281/zenodo.25580567)
+
 Domain-authoritative **U.S. Public Higher-Education and Federal Fiscal Governance Knowledge Hub** delivered through a **Model Context Protocol (MCP) server** and a **free Hugging Face Spaces web demo**, backed by hierarchical, citation-grounded Retrieval-Augmented Generation (RAG).
 
 > **Disclaimer (Human-in-the-Loop):** This project is a research and fiscal governance decision-support tool intended for human-in-the-loop review. It does **not** constitute legal, accounting, audit, or official OMB, GAO, NCES, or NIST guidance. Always verify citations against the authoritative federal publication linked in each result.
@@ -8,6 +10,7 @@ Domain-authoritative **U.S. Public Higher-Education and Federal Fiscal Governanc
 
 - **Free Web Demo (Hugging Face Static Space):** https://huggingface.co/spaces/leomota79/public-fiscal-mcp-rag *(instant client-side search, exact CFR/IPEDS lookup, rule comparison, and explicit abstention — \$0 server cost)*
 - **Public Federal Corpus Dataset (Hugging Face Hub):** https://huggingface.co/datasets/leomota79/public-fiscal-corpus *(1,055 verified U.S. federal chunks + manifest + SHA-256 checksums)*
+- **Permanent Archival DOI (Zenodo):** https://doi.org/10.5281/zenodo.25580567
 - **Local & Self-Hosted MCP Server:** see [`docs/mcp-connection-guide.md`](docs/mcp-connection-guide.md) for Claude Desktop, Cursor, and Antigravity (`stdio` and Streamable HTTP)
 
 ## Why Public Fiscal MCP-RAG?

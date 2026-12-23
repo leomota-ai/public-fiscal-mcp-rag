@@ -8,6 +8,8 @@ authors:
     given-names: Lucas
 version: 0.1.1
 date-released: "2026-12-23"
+doi: "10.5281/zenodo.25580567"
+repository-code: "https://github.com/leomota-ai/public-fiscal-mcp-rag"
 license: Apache-2.0
 keywords:
   - model-context-protocol
