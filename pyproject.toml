@@ -100,6 +100,8 @@ module = [
     "pdfplumber.*",
     "rank_bm25",
     "rank_bm25.*",
+    "numpy",
+    "numpy.*",
     "sentence_transformers",
     "sentence_transformers.*",
     "faiss",

@@ -11,15 +11,21 @@ from typing import Any, Protocol
 
 from public_fiscal_mcp.retrieval.bm25 import tokenize_regulatory
 
+_np: Any = None
 try:
-    import numpy as _np
-except ImportError:  # pragma: no cover - exercised when .[retrieval] is absent
-    _np = None  # type: ignore[assignment]
+    import numpy
 
-try:
-    import faiss as _faiss
+    _np = numpy
 except ImportError:  # pragma: no cover - exercised when .[retrieval] is absent
-    _faiss = None  # type: ignore[assignment]
+    pass
+
+_faiss: Any = None
+try:
+    import faiss
+
+    _faiss = faiss
+except ImportError:  # pragma: no cover - exercised when .[retrieval] is absent
+    pass
 
 
 class Embedder(Protocol):
