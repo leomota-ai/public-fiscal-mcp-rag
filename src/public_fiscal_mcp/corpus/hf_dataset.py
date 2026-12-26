@@ -7,7 +7,13 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from public_fiscal_mcp.corpus.manifest import compute_sha256, load_manifest, read_chunks_jsonl
+from public_fiscal_mcp.corpus.manifest import (
+    compute_sha256,
+    load_manifest,
+    read_chunks_jsonl,
+    write_chunks_jsonl,
+)
+from public_fiscal_mcp.corpus.profiles import CorpusProfile
 from public_fiscal_mcp.schemas import CorpusManifest
 
 
@@ -38,7 +44,10 @@ def build_dataset_card(
             f"{rec.chunk_count} | `{rec.sha256[:12]}...` | "
             f"[Official Source]({rec.official_url}) |"
         )
-        for rec in sorted(manifest.sources, key=lambda r: (r.module.value, r.source_doc.value))
+        for rec in sorted(
+            manifest.sources,
+            key=lambda r: (r.module.value, r.source_doc.value, r.fiscal_year or 0, r.local_filename),
+        )
     )
     checksum_rows = "\n".join(
         f"| `{rel_path}` | `{digest}` |"
@@ -172,6 +181,7 @@ def export_hf_dataset(
     output_dir: Path,
     *,
     repo_id: str | None = None,
+    profile: CorpusProfile | None = None,
 ) -> DatasetExportSummary:
     """Package processed JSONL chunks and manifest metadata into a Hugging Face Dataset folder."""
     corpus_dir = data_dir / "corpus"
@@ -182,37 +192,52 @@ def export_hf_dataset(
     if not manifest_json.exists():
         raise FileNotFoundError(f"Missing manifest.json at {manifest_json}")
 
-    manifest = load_manifest(manifest_json)
+    raw_manifest = load_manifest(manifest_json)
+    manifest = profile.filter_manifest(raw_manifest) if profile is not None else raw_manifest
     out_processed = output_dir / "processed"
     out_processed.mkdir(parents=True, exist_ok=True)
 
     exported_checksums: dict[str, str] = {}
     total_chunks = 0
 
-    for rec in sorted(manifest.sources, key=lambda r: r.source_doc.value):
-        src_jsonl = processed_dir / f"{rec.source_doc.value}.jsonl"
+    expected_by_doc: dict[str, int] = {}
+    for rec in manifest.sources:
+        doc_key = rec.source_doc.value
+        expected_by_doc[doc_key] = expected_by_doc.get(doc_key, 0) + rec.chunk_count
+
+    for doc_key in sorted(expected_by_doc):
+        src_jsonl = processed_dir / f"{doc_key}.jsonl"
         if not src_jsonl.exists():
             raise FileNotFoundError(
-                f"Missing processed JSONL for '{rec.source_doc.value}': {src_jsonl}"
+                f"Missing processed JSONL for '{doc_key}': {src_jsonl}"
             )
         chunks = read_chunks_jsonl(src_jsonl)
-        if len(chunks) != rec.chunk_count:
+        if profile is not None:
+            chunks = [c for c in chunks if profile.matches_chunk(c)]
+        expected_count = expected_by_doc[doc_key]
+        if len(chunks) != expected_count:
             raise ValueError(
-                f"Chunk count mismatch for '{rec.source_doc.value}': "
-                f"manifest={rec.chunk_count}, jsonl={len(chunks)}"
+                f"Chunk count mismatch for '{doc_key}': "
+                f"manifest={expected_count}, jsonl={len(chunks)}"
             )
         dest_jsonl = out_processed / src_jsonl.name
-        shutil.copy2(src_jsonl, dest_jsonl)
+        if profile is not None:
+            write_chunks_jsonl(chunks, dest_jsonl)
+        else:
+            shutil.copy2(src_jsonl, dest_jsonl)
         rel_path = f"processed/{src_jsonl.name}"
         exported_checksums[rel_path] = compute_sha256(dest_jsonl)
         total_chunks += len(chunks)
 
     dest_manifest_json = output_dir / "manifest.json"
-    shutil.copy2(manifest_json, dest_manifest_json)
+    if profile is not None:
+        dest_manifest_json.write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
+    else:
+        shutil.copy2(manifest_json, dest_manifest_json)
     exported_checksums["manifest.json"] = compute_sha256(dest_manifest_json)
 
     dest_manifest_md = output_dir / "MANIFEST.md"
-    if manifest_md.exists():
+    if profile is None and manifest_md.exists():
         shutil.copy2(manifest_md, dest_manifest_md)
     else:
         dest_manifest_md.write_text(manifest.to_markdown(), encoding="utf-8", newline="\n")
@@ -283,8 +308,13 @@ def verify_hf_dataset_export(export_dir: Path) -> list[str]:
         errors.append(f"Invalid manifest.json: {exc}")
         return errors
 
+    expected_by_doc: dict[str, int] = {}
     for rec in manifest.sources:
-        rel_jsonl = f"processed/{rec.source_doc.value}.jsonl"
+        doc_key = rec.source_doc.value
+        expected_by_doc[doc_key] = expected_by_doc.get(doc_key, 0) + rec.chunk_count
+
+    for doc_key, expected_count in sorted(expected_by_doc.items()):
+        rel_jsonl = f"processed/{doc_key}.jsonl"
         jsonl_path = export_dir / rel_jsonl
         if not jsonl_path.exists():
             errors.append(f"Missing processed JSONL listed in manifest: {rel_jsonl}")
@@ -296,10 +326,10 @@ def verify_hf_dataset_export(export_dir: Path) -> list[str]:
         except Exception as exc:
             errors.append(f"Invalid JSONL schema in {rel_jsonl}: {exc}")
             continue
-        if len(chunks) != rec.chunk_count:
+        if len(chunks) != expected_count:
             errors.append(
-                f"Chunk count mismatch for {rec.source_doc.value}: "
-                f"manifest={rec.chunk_count}, jsonl={len(chunks)}"
+                f"Chunk count mismatch for {doc_key}: "
+                f"manifest={expected_count}, jsonl={len(chunks)}"
             )
 
     return errors

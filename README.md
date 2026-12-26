@@ -29,12 +29,13 @@ All indexed sources are exclusively **U.S. federal government public-domain work
 
 Every downloaded artifact is tracked in [`data/corpus/MANIFEST.md`](data/corpus/MANIFEST.md) and [`data/corpus/manifest.json`](data/corpus/manifest.json) with official URL, issuing agency, version/effective date, retrieval date, byte size, chunk count, and SHA-256 checksum.
 
-### Core Sources (Phase 1)
-- **2 CFR Part 200** (*OMB Uniform Guidance*) via the official eCFR Versioner API XML.
-- **GAO Green Book** (*Standards for Internal Control in the Federal Government*) PDF.
-- **NCES IPEDS Finance (Public Institutions — GASB)** instructions and **IPEDS Official Glossary**.
+### Core & Expanded Sources (`v0.2` — 4,183 indexed chunks across 12 source records)
+- **Title 2 CFR (OMB / eCFR):** `2 CFR Part 200` (Uniform Guidance, 779 chunks), `2 CFR Part 25` (UEI/SAM.gov, 31 chunks), `2 CFR Part 170` (FFATA Subaward Reporting, 21 chunks), and `2 CFR Part 180` (Debarment & Suspension, 306 chunks).
+- **Higher-Ed & HHS Federal Regulations:** `34 CFR Part 668` (Title IV Student Assistance General Provisions, 1,370 chunks) and `45 CFR Part 75` (HHS Uniform Guidance historical CFR-2024 edition via GPO GovInfo, 728 chunks).
+- **Internal Control:** **GAO Green Book** (`GAO-25-107721`, 2025 Revision, 131 chunks).
+- **NCES IPEDS Data Dictionaries:** **Finance F1A (Public GASB)** multi-year `FY2021–FY2023` (435 chunks), **Student Financial Aid (`SFA`, FY2023)** (345 chunks), and **12-Month Enrollment (`EFFY`, FY2024)** (37 chunks). *(The NCES Official Glossary portal is currently an Angular SPA; pass `--ipeds-glossary-file <csv_or_json>` to include it.)*
 
-Additional federal public-domain sources planned for subsequent expansions: GAO Cost Estimating and Assessment Guide, OMB Circular A-11 (selected sections), NIST AI RMF, and College Scorecard Technical Data Documentation.
+See the **Corpus Expansion Roadmap (`v0.2` → `v0.4`)** below for upcoming public-domain sources.
 
 ## Quickstart
 
@@ -68,7 +69,24 @@ python -m venv .venv
 
 See [`docs/mcp-connection-guide.md`](docs/mcp-connection-guide.md) for Claude Desktop, Cursor, and Antigravity configurations.
 
-### 3. Export HF Dataset & Run the Gradio Demo (Phase 4)
+### 3. Build Isolated Versioned Releases (HF & Cloudflare Ready)
+
+Each corpus version (`v0.1`, `v0.2`, and upcoming `v0.3`/`v0.4`) can be built and verified independently under `dist/releases/<version>/` so you can deploy **any single version** to Hugging Face (Dataset / Static Space) or **Cloudflare Pages** without mixing artifacts:
+
+```powershell
+# Build isolated v0.1 release (1,055 chunks, 3 records, FY2023 F1A only)
+.\.venv\Scripts\public-fiscal-corpus.exe build-release --profile v0.1 --data-dir data --releases-dir dist/releases
+
+# Build isolated v0.2 release (4,183 chunks, 12 records)
+.\.venv\Scripts\public-fiscal-corpus.exe build-release --profile v0.2 --data-dir data --releases-dir dist/releases
+```
+
+Each release directory contains:
+- `hf-dataset/` — SHA-256 verified JSONL + `manifest.json` + `MANIFEST.md` + `README.md` + `SHA256SUMS.txt`
+- `static-site/` — self-contained `index.html`, `app.js`, `styles.css`, and `corpus_bundle.json` (ready for HF Static Space or Cloudflare Pages)
+- `capacity_report.md` — exact chunk counts, raw/gzip bundle sizes, and Cloudflare Free Tier limit checks
+
+### 4. Export HF Dataset & Run the Gradio Demo (Phase 4)
 
 ```powershell
 # Package and SHA-256 verify the Hugging Face Dataset bundle
@@ -112,6 +130,8 @@ Raw federal downloads (`data/corpus/raw/`) and processed JSONL/index artifacts (
 
 ## Roadmap
 
+### Platform Phases (v0.1 Foundation)
+
 | Phase | Deliverable | Status |
 | :--- | :--- | :--- |
 | **Phase 1** | Repository bootstrap, Pydantic v2 hierarchical schemas, `2 CFR Part 200` / `GAO Green Book` / `IPEDS GASB` parsers, `MANIFEST.md`, offline tests | Completed |
@@ -119,6 +139,16 @@ Raw federal downloads (`data/corpus/raw/`) and processed JSONL/index artifacts (
 | **Phase 3** | Decoupled LLM-free MCP tool layer + official Python MCP SDK server (`Streamable HTTP` + `stdio`) with per-IP rate limiting + [connection guide](docs/mcp-connection-guide.md) | Completed |
 | **Phase 4** | Public Hugging Face Dataset packager + free Gradio ZeroGPU Space (`mcp_server=True`) + GitHub release / Zenodo DOI metadata + [deployment guide](docs/deployment-guide.md) | Completed |
 | **Phase 5** | Lean 42-case evaluation suite (`evals/`), reproducible CLI runner, empirical report ([results](evals/results/EVALUATION_REPORT.md)), and scientific manuscript draft | Completed (draft in WIP) |
+
+### Corpus Expansion Roadmap (`v0.2` → `v0.4`)
+
+All planned expansions remain strictly **U.S. federal public-domain works (`17 U.S.C. § 105`)** and include chunk-count and **Cloudflare Free Tier** capacity checks at the end of each milestone:
+
+| Version | Scope | Chunks | Static Bundle (Raw / Gzip) | Cloudflare Free Tier Status | Status |
+| :--- | :--- | ---: | :--- | :--- | :--- |
+| **`v0.2`** | Multi-part eCFR (`2 CFR Parts 25, 170, 180, 200`, `34 CFR Part 668`, `45 CFR Part 75`), `GAO Green Book`, multi-year `IPEDS F1A` (`FY2021–FY2023`), `IPEDS SFA` (`FY2023`), `IPEDS EFFY` (`FY2024`), static bundle exporter & Cloudflare capacity analyzer | **4,183** | `4.92 MiB` / `0.68 MiB` | **YES** (`YELLOW` — fits Pages 25 MiB/file & Workers 3 MiB/128 MiB/10 ms; plan sharding before `v0.3`) | **Completed (local)** |
+| **`v0.3`** | Audit & Research Grants Expansion: **GAO Yellow Book** (GAGAS 2024), **OMB Compliance Supplement** (`2 CFR Part 200, Appendix XI`), **NSF PAPPG**, **NIH Grants Policy Statement**, and **ED Federal Student Aid (FSA) Handbook**. Evaluate per-source JSON sharding for Cloudflare Free Tier. | TBD | TBD | TBD (sharding likely needed) | Planned |
+| **`v0.4`** | Broad Fiscal Governance & Transparency: **NIST AI RMF 1.0** + **GenAI Profile (`NIST AI 600-1`)**, **OMB Circular A-11** (selected sections) & **A-123** (ERM/Internal Control), **GAO Cost Estimating Guide** & **Fraud Risk Management Framework**, **College Scorecard Technical Documentation**, and **FAC / USAspending DAIMS** Data Dictionaries. | TBD | TBD | TBD | Planned |
 
 ## License
 

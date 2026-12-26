@@ -24,6 +24,7 @@ data/processed/
 data/index/
 
 # Evaluation outputs (track canonical published Phase 5 artifacts)
+eval/
 evals/results/*
 !evals/results/EVALUATION_REPORT.md
 !evals/results/eval_report.json

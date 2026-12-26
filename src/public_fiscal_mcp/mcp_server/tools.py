@@ -320,7 +320,7 @@ class FiscalMCPService:
             return CFRSectionResult(
                 section_id=section_id,
                 status=AnswerStatus.ABSTAINED,
-                abstention_reason=f"No indexed 2 CFR Part 200 section matched '{section_id}'.",
+                abstention_reason=f"No indexed CFR section matched '{section_id}'.",
                 corpus_versions_used=self._retriever.corpus_versions(),
             )
 

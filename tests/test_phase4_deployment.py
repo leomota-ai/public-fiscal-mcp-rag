@@ -21,6 +21,11 @@ from public_fiscal_mcp.corpus.manifest import (
     write_chunks_jsonl,
     write_manifest,
 )
+from public_fiscal_mcp.corpus.static_bundle import (
+    build_versioned_release,
+    compute_cloudflare_capacity_report,
+    export_static_bundle,
+)
 from public_fiscal_mcp.demo.app import build_demo, run_grounded_query
 from public_fiscal_mcp.demo.formatting import (
     format_cfr_result,
@@ -353,3 +358,158 @@ def test_release_and_space_metadata_consistency() -> None:
     assert "sdk: gradio" in space_readme
     assert "app_file: app.py" in space_readme
     assert "license: apache-2.0" in space_readme
+
+
+def test_multi_year_hf_dataset_static_bundle_and_capacity_report(tmp_path: Path) -> None:
+    base = tmp_path / "data"
+    corpus_dir = base / "corpus"
+    raw_dir = corpus_dir / "raw"
+    processed_dir = base / "processed"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    processed_dir.mkdir(parents=True, exist_ok=True)
+
+    sample = _make_sample_chunks()
+    ipeds_2023 = sample[-1]
+    ipeds_2022 = ipeds_2023.model_copy(
+        update={
+            "metadata": ipeds_2023.metadata.model_copy(
+                update={
+                    "chunk_id": "ipeds_f1a01_2022",
+                    "fiscal_year": 2022,
+                    "version_label": "FY2022-F1A",
+                    "citation_label": "[IPEDS Finance Dictionary, GASB F1A, FY2022, F1A01]",
+                }
+            )
+        }
+    )
+    write_chunks_jsonl([ipeds_2022, ipeds_2023], processed_dir / "ipeds_finance_gasb.jsonl")
+
+    records: list[CorpusSourceRecord] = []
+    for fy, fname in ((2022, "ipeds_2022.zip"), (2023, "ipeds_2023.zip")):
+        raw_file = raw_dir / fname
+        raw_file.write_text(f"synthetic {fy}", encoding="utf-8")
+        records.append(
+            CorpusSourceRecord(
+                source_doc=SourceDocumentId.IPEDS_FINANCE_GASB,
+                module=CorpusModule.HIGHER_ED,
+                title=f"IPEDS F1A (FY{fy})",
+                issuing_agency="NCES",
+                official_url=ipeds_2023.metadata.source_url,
+                version_label=f"FY{fy}-F1A",
+                fiscal_year=fy,
+                retrieved_at=date(2026, 12, 26),
+                local_filename=fname,
+                sha256=compute_sha256(raw_file),
+                byte_size=raw_file.stat().st_size,
+                chunk_count=1,
+            )
+        )
+
+    write_manifest(CorpusManifest(generated_at=datetime.now(UTC), sources=records), corpus_dir)
+
+    export_dir = tmp_path / "hf-export"
+    summary = export_hf_dataset(base, export_dir, repo_id="demo-user/public-fiscal-corpus")
+    assert summary.total_chunks == 2
+    assert verify_hf_dataset_export(export_dir) == []
+
+    bundle_dir = tmp_path / "static-bundle"
+    bundle_summary = export_static_bundle(base, bundle_dir)
+    assert bundle_summary.total_chunks == 2
+    assert bundle_summary.bundle_path.exists()
+    assert bundle_summary.bundle_gzip_bytes > 0
+
+    report = compute_cloudflare_capacity_report(base, bundle_dir=bundle_dir)
+    assert report.total_chunks == 2
+    assert report.chunks_by_source == {"ipeds_finance_gasb": 2}
+    assert report.fits_cf_pages_single_file is True
+    assert report.fits_cf_pages_file_count is True
+    assert report.browser_ux_status == "GREEN"
+    assert "Cloudflare Free Tier Capacity Report" in report.render_markdown()
+
+
+def test_build_versioned_release_isolates_v01_and_v02(tmp_path: Path) -> None:
+    base = tmp_path / "data"
+    corpus_dir = base / "corpus"
+    raw_dir = corpus_dir / "raw"
+    processed_dir = base / "processed"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    processed_dir.mkdir(parents=True, exist_ok=True)
+
+    sample = _make_sample_chunks()
+    cfr_200 = sample[0]
+    gao_gb = sample[2]
+    ipeds_2023 = sample[3]
+    ipeds_2022 = ipeds_2023.model_copy(
+        update={
+            "metadata": ipeds_2023.metadata.model_copy(
+                update={
+                    "chunk_id": "ipeds_f1a01_2022",
+                    "fiscal_year": 2022,
+                    "version_label": "FY2022-F1A",
+                }
+            )
+        }
+    )
+    cfr_180 = cfr_200.model_copy(
+        update={
+            "metadata": cfr_200.metadata.model_copy(
+                update={
+                    "chunk_id": "cfr_180_300",
+                    "source_doc": SourceDocumentId.CFR_2_PART_180,
+                    "source_title": "2 CFR Part 180",
+                }
+            )
+        }
+    )
+
+    write_chunks_jsonl([cfr_200], processed_dir / "2_cfr_part_200.jsonl")
+    write_chunks_jsonl([cfr_180], processed_dir / "2_cfr_part_180.jsonl")
+    write_chunks_jsonl([gao_gb], processed_dir / "gao_green_book.jsonl")
+    write_chunks_jsonl([ipeds_2022, ipeds_2023], processed_dir / "ipeds_finance_gasb.jsonl")
+
+    records: list[CorpusSourceRecord] = []
+    for rec_id, fy, fname in (
+        (SourceDocumentId.CFR_2_PART_200, 2026, "cfr200.xml"),
+        (SourceDocumentId.CFR_2_PART_180, 2026, "cfr180.xml"),
+        (SourceDocumentId.GAO_GREEN_BOOK, 2025, "gao.pdf"),
+        (SourceDocumentId.IPEDS_FINANCE_GASB, 2022, "ipeds2022.zip"),
+        (SourceDocumentId.IPEDS_FINANCE_GASB, 2023, "ipeds2023.zip"),
+    ):
+        raw_file = raw_dir / fname
+        raw_file.write_text(f"synthetic {fname}", encoding="utf-8")
+        records.append(
+            CorpusSourceRecord(
+                source_doc=rec_id,
+                module=CorpusModule.HIGHER_ED
+                if rec_id == SourceDocumentId.IPEDS_FINANCE_GASB
+                else CorpusModule.COMPLIANCE,
+                title=f"Synthetic {fname}",
+                issuing_agency="U.S. Federal Government",
+                official_url=cfr_200.metadata.source_url,
+                version_label=f"FY{fy}",
+                fiscal_year=fy,
+                retrieved_at=date(2026, 12, 26),
+                local_filename=fname,
+                sha256=compute_sha256(raw_file),
+                byte_size=raw_file.stat().st_size,
+                chunk_count=1,
+            )
+        )
+
+    write_manifest(CorpusManifest(generated_at=datetime.now(UTC), sources=records), corpus_dir)
+    releases_dir = tmp_path / "releases"
+
+    rel_v01 = build_versioned_release(base, "v0.1", releases_dir, repo_id="u/r")
+    assert rel_v01.dataset_summary.source_count == 3
+    assert rel_v01.dataset_summary.total_chunks == 3
+    assert rel_v01.static_bundle_summary.total_chunks == 3
+    assert rel_v01.capacity_report_path.exists()
+    assert not (rel_v01.dataset_summary.output_dir / "processed" / "2_cfr_part_180.jsonl").exists()
+    assert verify_hf_dataset_export(rel_v01.dataset_summary.output_dir) == []
+
+    rel_v02 = build_versioned_release(base, "v0.2", releases_dir, repo_id="u/r")
+    assert rel_v02.dataset_summary.source_count == 5
+    assert rel_v02.dataset_summary.total_chunks == 5
+    assert rel_v02.static_bundle_summary.total_chunks == 5
+    assert (rel_v02.dataset_summary.output_dir / "processed" / "2_cfr_part_180.jsonl").exists()
+    assert verify_hf_dataset_export(rel_v02.dataset_summary.output_dir) == []

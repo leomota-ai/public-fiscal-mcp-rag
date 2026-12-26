@@ -5,13 +5,19 @@ from __future__ import annotations
 import argparse
 import shutil
 import sys
+from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
 from pydantic import HttpUrl
 
-from public_fiscal_mcp.corpus.ecfr import fetch_ecfr_part_200, parse_ecfr_xml
+from public_fiscal_mcp.corpus.ecfr import (
+    ECFR_PART_SPECS,
+    fetch_ecfr_part,
+    fetch_ecfr_part_200,
+    parse_ecfr_xml,
+)
 from public_fiscal_mcp.corpus.gao import fetch_gao_green_book, parse_gao_green_book_pdf
 from public_fiscal_mcp.corpus.hf_dataset import (
     export_hf_dataset,
@@ -20,12 +26,16 @@ from public_fiscal_mcp.corpus.hf_dataset import (
 )
 from public_fiscal_mcp.corpus.ipeds import (
     IPEDS_GLOSSARY_PAGE_URL,
-    fetch_ipeds_finance_gasb,
+    fetch_ipeds_effy,
+    fetch_ipeds_finance_gasb_multi_year,
     fetch_ipeds_glossary,
+    fetch_ipeds_sfa,
     load_ipeds_glossary_file,
+    parse_ipeds_effy_dict_zip,
     parse_ipeds_f1a_dict_zip,
     parse_ipeds_finance_html,
     parse_ipeds_finance_pdf,
+    parse_ipeds_sfa_dict_zip,
 )
 from public_fiscal_mcp.corpus.manifest import (
     compute_sha256,
@@ -34,40 +44,74 @@ from public_fiscal_mcp.corpus.manifest import (
     write_chunks_jsonl,
     write_manifest,
 )
+from public_fiscal_mcp.corpus.profiles import PROFILE_NAMES, get_profile
+from public_fiscal_mcp.corpus.static_bundle import (
+    build_versioned_release,
+    compute_cloudflare_capacity_report,
+    export_static_bundle,
+)
 from public_fiscal_mcp.schemas import (
     CorpusManifest,
     CorpusModule,
     CorpusSourceRecord,
+    RegulatoryChunk,
     SourceDocumentId,
 )
 
 
-def _parse_source(record: CorpusSourceRecord, raw_dir: Path, processed_dir: Path) -> CorpusSourceRecord:
+def _parse_record_chunks(record: CorpusSourceRecord, raw_dir: Path) -> list[RegulatoryChunk]:
     raw_path = raw_dir / record.local_filename
-    if record.source_doc == SourceDocumentId.CFR_2_PART_200:
-        chunks = parse_ecfr_xml(raw_path, record)
-    elif record.source_doc == SourceDocumentId.GAO_GREEN_BOOK:
-        chunks = parse_gao_green_book_pdf(raw_path, record)
-    elif record.source_doc == SourceDocumentId.IPEDS_FINANCE_GASB:
+    if record.source_doc in ECFR_PART_SPECS:
+        return parse_ecfr_xml(raw_path, record)
+    if record.source_doc == SourceDocumentId.GAO_GREEN_BOOK:
+        return parse_gao_green_book_pdf(raw_path, record)
+    if record.source_doc == SourceDocumentId.IPEDS_FINANCE_GASB:
         suffix = raw_path.suffix.lower()
         if suffix == ".zip":
-            chunks = parse_ipeds_f1a_dict_zip(raw_path, record)
-        elif suffix == ".pdf":
-            chunks = parse_ipeds_finance_pdf(raw_path, record)
-        else:
-            chunks = parse_ipeds_finance_html(
-                raw_path.read_text(encoding="utf-8", errors="replace"),
-                record,
-            )
-    elif record.source_doc == SourceDocumentId.IPEDS_GLOSSARY:
-        chunks = load_ipeds_glossary_file(raw_path, record)
-    else:
-        raise ValueError(f"Unsupported Phase 1 source document: {record.source_doc.value}")
+            return parse_ipeds_f1a_dict_zip(raw_path, record)
+        if suffix == ".pdf":
+            return parse_ipeds_finance_pdf(raw_path, record)
+        return parse_ipeds_finance_html(
+            raw_path.read_text(encoding="utf-8", errors="replace"),
+            record,
+        )
+    if record.source_doc == SourceDocumentId.IPEDS_SFA:
+        return parse_ipeds_sfa_dict_zip(raw_path, record)
+    if record.source_doc == SourceDocumentId.IPEDS_EFFY:
+        return parse_ipeds_effy_dict_zip(raw_path, record)
+    if record.source_doc == SourceDocumentId.IPEDS_GLOSSARY:
+        return load_ipeds_glossary_file(raw_path, record)
+    raise ValueError(f"Unsupported source document: {record.source_doc.value}")
 
-    out_path = processed_dir / f"{record.source_doc.value}.jsonl"
-    count = write_chunks_jsonl(chunks, out_path)
-    print(f"[parsed] {record.source_doc.value}: {count} chunks -> {out_path}")
-    return record.model_copy(update={"chunk_count": count})
+
+def _write_grouped_chunks(
+    records: list[CorpusSourceRecord],
+    raw_dir: Path,
+    processed_dir: Path,
+) -> list[CorpusSourceRecord]:
+    """Parse every record and concatenate multi-year records sharing a source_doc."""
+    grouped_records: dict[SourceDocumentId, list[CorpusSourceRecord]] = defaultdict(list)
+    for rec in records:
+        grouped_records[rec.source_doc].append(rec)
+
+    updated: list[CorpusSourceRecord] = []
+    for source_doc in sorted(grouped_records, key=lambda s: s.value):
+        group = sorted(
+            grouped_records[source_doc],
+            key=lambda r: (r.fiscal_year or 0, r.local_filename),
+        )
+        all_chunks: list[RegulatoryChunk] = []
+        for rec in group:
+            chunks = _parse_record_chunks(rec, raw_dir)
+            all_chunks.extend(chunks)
+            updated.append(rec.model_copy(update={"chunk_count": len(chunks)}))
+            print(f"[parsed] {rec.source_doc.value} ({rec.version_label}): {len(chunks)} chunks")
+
+        out_path = processed_dir / f"{source_doc.value}.jsonl"
+        total = write_chunks_jsonl(all_chunks, out_path)
+        print(f"[wrote]  {source_doc.value}: {total} total chunks -> {out_path}")
+
+    return updated
 
 
 def _cmd_fetch(args: argparse.Namespace) -> int:
@@ -79,20 +123,43 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
     records: list[CorpusSourceRecord] = []
 
     if "ecfr" in selected:
+        for spec in ECFR_PART_SPECS.values():
+            print(f"[fetch] Fetching {spec.title_num} CFR Part {spec.part_num} ({spec.source_doc.value})...")
+            _, ecfr_rec = fetch_ecfr_part(spec, raw_dir=raw_dir, version_date=args.ecfr_date)
+            records.append(ecfr_rec)
+    elif "ecfr-core" in selected:
         print("[fetch] Fetching 2 CFR Part 200 via eCFR Versioner API...")
         _, ecfr_rec = fetch_ecfr_part_200(raw_dir=raw_dir, version_date=args.ecfr_date)
-        records.append(_parse_source(ecfr_rec, raw_dir, processed_dir))
+        records.append(ecfr_rec)
 
     if "gao" in selected:
         edition: Literal["2025", "2014"] = args.gao_edition
         print(f"[fetch] Fetching GAO Green Book ({edition})...")
         _, gao_rec = fetch_gao_green_book(raw_dir=raw_dir, edition=edition)
-        records.append(_parse_source(gao_rec, raw_dir, processed_dir))
+        records.append(gao_rec)
 
     if "ipeds" in selected:
-        print("[fetch] Fetching NCES IPEDS Finance (GASB) instructions...")
-        _, fin_rec = fetch_ipeds_finance_gasb(raw_dir=raw_dir, fiscal_year=args.ipeds_fy)
-        records.append(_parse_source(fin_rec, raw_dir, processed_dir))
+        print("[fetch] Fetching NCES IPEDS Finance (GASB F1A) data dictionaries (multi-year)...")
+        f1a_years = (args.ipeds_fy,) if args.ipeds_fy else (2024, 2023, 2022, 2021)
+        for _zip_path, fin_rec in fetch_ipeds_finance_gasb_multi_year(
+            raw_dir=raw_dir,
+            fiscal_years=f1a_years,
+        ):
+            records.append(fin_rec)
+
+        print("[fetch] Fetching NCES IPEDS Student Financial Aid (SFA) data dictionary...")
+        try:
+            _, sfa_rec = fetch_ipeds_sfa(raw_dir=raw_dir, fiscal_year=args.ipeds_fy)
+            records.append(sfa_rec)
+        except Exception as exc:
+            print(f"[skip] ipeds_sfa: {exc}")
+
+        print("[fetch] Fetching NCES IPEDS 12-Month Enrollment (EFFY) data dictionary...")
+        try:
+            _, effy_rec = fetch_ipeds_effy(raw_dir=raw_dir, fiscal_year=args.ipeds_fy)
+            records.append(effy_rec)
+        except Exception as exc:
+            print(f"[skip] ipeds_effy: {exc}")
 
         print("[fetch] Fetching NCES IPEDS Official Glossary...")
         if args.ipeds_glossary_file:
@@ -120,24 +187,25 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
                 byte_size=dest_path.stat().st_size,
                 notes="Imported from official NCES IPEDS Glossary CSV/JSON export.",
             )
-            records.append(_parse_source(glos_rec, raw_dir, processed_dir))
+            records.append(glos_rec)
         else:
-            glos_raw, glos_rec = fetch_ipeds_glossary(raw_dir=raw_dir, fiscal_year=args.ipeds_fy)
-            parsed_glos = _parse_source(glos_rec, raw_dir, processed_dir)
-            if parsed_glos.chunk_count > 0:
-                records.append(parsed_glos)
-            else:
-                glos_jsonl = processed_dir / f"{SourceDocumentId.IPEDS_GLOSSARY.value}.jsonl"
-                if glos_jsonl.exists():
-                    glos_jsonl.unlink()
-                if glos_raw.exists():
-                    glos_raw.unlink()
-                print(
-                    "[skip] ipeds_glossary: remote portal is an Angular SPA (0 static entries); "
-                    "pass --ipeds-glossary-file <csv_or_json> to include it."
-                )
+            try:
+                glos_raw, glos_rec = fetch_ipeds_glossary(raw_dir=raw_dir, fiscal_year=args.ipeds_fy)
+                parsed_chunks = _parse_record_chunks(glos_rec, raw_dir)
+                if parsed_chunks:
+                    records.append(glos_rec)
+                else:
+                    if glos_raw.exists():
+                        glos_raw.unlink()
+                    print(
+                        "[skip] ipeds_glossary: remote portal is an Angular SPA (0 static entries); "
+                        "pass --ipeds-glossary-file <csv_or_json> to include it."
+                    )
+            except Exception as exc:
+                print(f"[skip] ipeds_glossary: {exc}")
 
-    manifest = CorpusManifest(generated_at=datetime.now(UTC), sources=records)
+    updated = _write_grouped_chunks(records, raw_dir, processed_dir)
+    manifest = CorpusManifest(generated_at=datetime.now(UTC), sources=updated)
     md_path, json_path = write_manifest(manifest, corpus_dir)
     print(f"[manifest] Wrote {md_path} and {json_path}")
     return 0
@@ -154,7 +222,7 @@ def _cmd_parse(args: argparse.Namespace) -> int:
         return 1
 
     manifest = load_manifest(manifest_json)
-    updated = [_parse_source(rec, raw_dir, processed_dir) for rec in manifest.sources]
+    updated = _write_grouped_chunks(manifest.sources, raw_dir, processed_dir)
     new_manifest = CorpusManifest(generated_at=datetime.now(UTC), sources=updated)
     md_path, json_path = write_manifest(new_manifest, corpus_dir)
     print(f"[manifest] Updated {md_path} and {json_path}")
@@ -174,34 +242,117 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
     manifest = load_manifest(manifest_json)
     errors: list[str] = []
+    expected_by_doc: dict[str, int] = {}
 
     for rec in manifest.sources:
+        doc_key = rec.source_doc.value
+        expected_by_doc[doc_key] = expected_by_doc.get(doc_key, 0) + rec.chunk_count
         raw_path = raw_dir / rec.local_filename
         if not raw_path.exists():
-            errors.append(f"Missing raw file for {rec.source_doc.value}: {raw_path}")
+            errors.append(f"Missing raw file for {doc_key} ({rec.version_label}): {raw_path}")
             continue
         actual_sha = compute_sha256(raw_path)
         if actual_sha != rec.sha256:
             errors.append(
-                f"SHA-256 mismatch for {rec.source_doc.value}: expected {rec.sha256}, got {actual_sha}"
+                f"SHA-256 mismatch for {doc_key} ({rec.version_label}): "
+                f"expected {rec.sha256}, got {actual_sha}"
             )
-        jsonl_path = processed_dir / f"{rec.source_doc.value}.jsonl"
+
+    for doc_key, expected_count in sorted(expected_by_doc.items()):
+        jsonl_path = processed_dir / f"{doc_key}.jsonl"
         if not jsonl_path.exists():
-            errors.append(f"Missing processed JSONL for {rec.source_doc.value}: {jsonl_path}")
+            errors.append(f"Missing processed JSONL for {doc_key}: {jsonl_path}")
             continue
         chunks = read_chunks_jsonl(jsonl_path)
-        if len(chunks) != rec.chunk_count:
+        if len(chunks) != expected_count:
             errors.append(
-                f"Chunk count mismatch for {rec.source_doc.value}: manifest={rec.chunk_count}, jsonl={len(chunks)}"
+                f"Chunk count mismatch for {doc_key}: manifest={expected_count}, jsonl={len(chunks)}"
             )
-        print(f"[ok] {rec.source_doc.value}: sha256 verified, {len(chunks)} chunks valid")
+            continue
+        print(f"[ok] {doc_key}: sha256 verified, {len(chunks)} chunks valid")
 
     if errors:
         for err in errors:
             print(f"[error] {err}", file=sys.stderr)
         return 1
 
-    print(f"[verify] All {len(manifest.sources)} sources passed integrity verification.")
+    print(
+        f"[verify] All {len(manifest.sources)} source records "
+        f"({len(expected_by_doc)} JSONL files) passed integrity verification."
+    )
+    return 0
+
+
+def _cmd_export_static_bundle(args: argparse.Namespace) -> int:
+    data_dir = Path(args.data_dir)
+    output_dir = Path(args.output_dir)
+    template_dir = Path(args.template_dir) if args.template_dir else None
+    profile = get_profile(args.profile) if args.profile else None
+    try:
+        summary = export_static_bundle(
+            data_dir,
+            output_dir,
+            static_template_dir=template_dir,
+            profile=profile,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"[error] {exc}", file=sys.stderr)
+        return 1
+
+    print(
+        f"[bundle] Exported {summary.total_chunks} chunks ({summary.source_record_count} records) "
+        f"-> {summary.bundle_path} "
+        f"({summary.bundle_uncompressed_bytes:,} bytes raw / {summary.bundle_gzip_bytes:,} bytes gzip-9)"
+    )
+    return 0
+
+
+def _cmd_capacity_report(args: argparse.Namespace) -> int:
+    data_dir = Path(args.data_dir)
+    bundle_dir = Path(args.bundle_dir) if args.bundle_dir else None
+    profile = get_profile(args.profile) if args.profile else None
+    try:
+        report = compute_cloudflare_capacity_report(
+            data_dir,
+            bundle_dir=bundle_dir,
+            profile=profile,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"[error] {exc}", file=sys.stderr)
+        return 1
+    print(report.render_markdown())
+    return 0
+
+
+def _cmd_build_release(args: argparse.Namespace) -> int:
+    data_dir = Path(args.data_dir)
+    releases_dir = Path(args.releases_dir)
+    template_dir = Path(args.template_dir) if args.template_dir else None
+    try:
+        summary = build_versioned_release(
+            data_dir,
+            args.profile,
+            releases_dir,
+            repo_id=args.repo_id,
+            static_template_dir=template_dir,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"[error] {exc}", file=sys.stderr)
+        return 1
+
+    print(f"[release] Built isolated version '{summary.version}' -> {summary.release_dir}")
+    print(
+        f"[release]   HF Dataset:  {summary.dataset_summary.output_dir} "
+        f"({summary.dataset_summary.source_count} records, {summary.dataset_summary.total_chunks} chunks, SHA-256 verified)"
+    )
+    print(
+        f"[release]   Static Site: {summary.static_bundle_summary.output_dir} "
+        f"({summary.static_bundle_summary.bundle_uncompressed_bytes:,} bytes raw / "
+        f"{summary.static_bundle_summary.bundle_gzip_bytes:,} bytes gzip-9)"
+    )
+    print(f"[release]   Capacity:    {summary.capacity_report_path}")
+    print()
+    print(summary.capacity_report.render_markdown())
     return 0
 
 
@@ -209,13 +360,14 @@ def _cmd_export_hf_dataset(args: argparse.Namespace) -> int:
     data_dir = Path(args.data_dir)
     output_dir = Path(args.output_dir)
     repo_id: str | None = args.repo_id
+    profile = get_profile(args.profile) if args.profile else None
 
     if args.push and not repo_id:
         print("[error] --push requires --repo-id <user>/<dataset-name>.", file=sys.stderr)
         return 1
 
     try:
-        summary = export_hf_dataset(data_dir, output_dir, repo_id=repo_id)
+        summary = export_hf_dataset(data_dir, output_dir, repo_id=repo_id, profile=profile)
     except (FileNotFoundError, ValueError) as exc:
         print(f"[error] {exc}", file=sys.stderr)
         return 1
@@ -251,9 +403,9 @@ def build_parser() -> argparse.ArgumentParser:
     fetch_p.add_argument(
         "--sources",
         nargs="+",
-        choices=["ecfr", "gao", "ipeds"],
+        choices=["ecfr", "ecfr-core", "gao", "ipeds"],
         default=["ecfr", "gao", "ipeds"],
-        help="Subset of Phase 1 sources to collect.",
+        help="Subset of sources to collect ('ecfr' fetches all v0.2 CFR parts; 'ecfr-core' fetches Part 200 only).",
     )
     fetch_p.add_argument("--data-dir", default="data", help="Base data directory (default: data).")
     fetch_p.add_argument("--ecfr-date", default=None, help="Optional YYYY-MM-DD snapshot date for 2 CFR Part 200.")
@@ -305,11 +457,86 @@ def build_parser() -> argparse.ArgumentParser:
         help="Upload the verified export folder to Hugging Face Hub (requires --repo-id).",
     )
     export_p.add_argument(
+        "--profile",
+        choices=list(PROFILE_NAMES),
+        default=None,
+        help="Optional release version profile to export (e.g. v0.1, v0.2).",
+    )
+    export_p.add_argument(
         "--private",
         action="store_true",
         help="Create the Hugging Face dataset repository as private when using --push.",
     )
     export_p.set_defaults(func=_cmd_export_hf_dataset)
+
+    static_p = sub.add_parser(
+        "export-static-bundle",
+        help="Build compact corpus_bundle.json for the static web demo / Cloudflare Pages.",
+    )
+    static_p.add_argument("--data-dir", default="data", help="Base data directory (default: data).")
+    static_p.add_argument(
+        "--output-dir",
+        default="dist/hf-static-space",
+        help="Destination directory for corpus_bundle.json (default: dist/hf-static-space).",
+    )
+    static_p.add_argument(
+        "--template-dir",
+        default="deploy/hf_static_space",
+        help="Optional static web template directory to copy alongside corpus_bundle.json.",
+    )
+    static_p.add_argument(
+        "--profile",
+        choices=list(PROFILE_NAMES),
+        default=None,
+        help="Optional release version profile to export (e.g. v0.1, v0.2).",
+    )
+    static_p.set_defaults(func=_cmd_export_static_bundle)
+
+    cap_p = sub.add_parser(
+        "capacity-report",
+        help="Analyze corpus and static bundle sizes against Cloudflare Free Tier limits.",
+    )
+    cap_p.add_argument("--data-dir", default="data", help="Base data directory (default: data).")
+    cap_p.add_argument(
+        "--bundle-dir",
+        default=None,
+        help="Optional directory containing exported corpus_bundle.json.",
+    )
+    cap_p.add_argument(
+        "--profile",
+        choices=list(PROFILE_NAMES),
+        default=None,
+        help="Optional release version profile to analyze (e.g. v0.1, v0.2).",
+    )
+    cap_p.set_defaults(func=_cmd_capacity_report)
+
+    rel_p = sub.add_parser(
+        "build-release",
+        help="Build an isolated versioned release (hf-dataset + static-site + capacity_report.md).",
+    )
+    rel_p.add_argument(
+        "--profile",
+        required=True,
+        choices=list(PROFILE_NAMES),
+        help="Release version profile to build (e.g. v0.1, v0.2).",
+    )
+    rel_p.add_argument("--data-dir", default="data", help="Base data directory (default: data).")
+    rel_p.add_argument(
+        "--releases-dir",
+        default="dist/releases",
+        help="Root directory for isolated versioned releases (default: dist/releases).",
+    )
+    rel_p.add_argument(
+        "--repo-id",
+        default="leomota-ai/public-fiscal-corpus",
+        help="Hugging Face dataset repo ID metadata for the Dataset Card.",
+    )
+    rel_p.add_argument(
+        "--template-dir",
+        default="deploy/hf_static_space",
+        help="Static web template directory to copy into static-site/.",
+    )
+    rel_p.set_defaults(func=_cmd_build_release)
 
     return parser
 

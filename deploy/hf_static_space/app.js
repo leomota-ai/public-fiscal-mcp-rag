@@ -142,8 +142,8 @@
   }
 
   function parseCfrInput(raw) {
-    const cleaned = String(raw || "").trim().replace(/^2\s*cfr\s*§?\s*/i, "").replace(/^§\s*/, "");
-    const match = cleaned.match(/^(\d+\.\d+)(\([a-z0-9]+\))?/i);
+    const cleaned = String(raw || "").trim().replace(/^(?:\d+\s*cfr\s*)?§?\s*/i, "").replace(/^§\s*/, "");
+    const match = cleaned.match(/^(\d+\.\d+[A-Za-z]?)(\([a-z0-9]+\))?/i);
     if (!match) return null;
     return {
       section: match[1].toLowerCase(),
@@ -210,6 +210,43 @@
     `;
   }
 
+  function populateSourceSelects() {
+    if (!bundle || !bundle.manifest || !Array.isArray(bundle.manifest.sources)) return;
+    const grouped = new Map();
+    for (const s of bundle.manifest.sources) {
+      const prev = grouped.get(s.source_doc) || { label: s.title || s.source_doc, chunks: 0 };
+      prev.chunks += Number(s.chunk_count || 0);
+      grouped.set(s.source_doc, prev);
+    }
+    const entries = Array.from(grouped.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    const totalChunks = (bundle.chunks || []).length;
+
+    const searchSel = document.getElementById("search-source");
+    if (searchSel) {
+      searchSel.innerHTML =
+        `<option value="">All Federal Sources (${totalChunks.toLocaleString()} chunks)</option>` +
+        entries
+          .map(
+            ([id, info]) =>
+              `<option value="${escapeHtml(id)}">${escapeHtml(id)} (${info.chunks.toLocaleString()} chunks)</option>`
+          )
+          .join("");
+    }
+
+    const fillCompare = (elId, defaultVal) => {
+      const sel = document.getElementById(elId);
+      if (!sel) return;
+      sel.innerHTML = entries
+        .map(
+          ([id, info]) =>
+            `<option value="${escapeHtml(id)}"${id === defaultVal ? " selected" : ""}>${escapeHtml(id)} (${info.chunks.toLocaleString()})</option>`
+        )
+        .join("");
+    };
+    fillCompare("compare-source-a", "2_cfr_part_200");
+    fillCompare("compare-source-b", "gao_green_book");
+  }
+
   function renderManifest() {
     const tbody = document.getElementById("manifest-tbody");
     if (!bundle || !bundle.manifest || !Array.isArray(bundle.manifest.sources)) {
@@ -265,7 +302,7 @@
 
     const matches = lookupCfr(raw);
     if (!matches.length) {
-      out.innerHTML = renderAbstention(`No indexed 2 CFR Part 200 section matched '${raw}'.`);
+      out.innerHTML = renderAbstention(`No indexed CFR section matched '${raw}'.`);
       return;
     }
     const crossRefs = resolveCrossRefs(matches, 3);
@@ -286,7 +323,7 @@
 
     const exact = byVariableCode.get(raw.toLowerCase()) || [];
     if (!exact.length) {
-      out.innerHTML = renderAbstention(`No indexed IPEDS FY2023 F1A variable code matched '${raw}'.`);
+      out.innerHTML = renderAbstention(`No indexed IPEDS variable code matched '${raw}'.`);
       return;
     }
     let html = `<span class="status-badge status-grounded">Exact Variable &middot; ${exact.length} record(s)</span>`;
@@ -367,6 +404,7 @@
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       bundle = await resp.json();
       buildIndexes(bundle.chunks || []);
+      populateSourceSelects();
       renderManifest();
       status.textContent =
         `Loaded ${bundle.chunks.length.toLocaleString()} U.S. federal public-domain chunks ` +

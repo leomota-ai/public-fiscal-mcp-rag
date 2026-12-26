@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from public_fiscal_mcp.schemas import CorpusModule, RegulatoryChunk, SourceDocumentId
 
 _CFR_SECTION_INPUT_RE = re.compile(
-    r"(?:2\s*CFR\s*)?(?:§+\s*)?(200\.\d+[A-Za-z]?)((?:\([a-z0-9]+\))*)",
+    r"(?:\d+\s*CFR\s*)?(?:§+\s*)?(\d+\.\d+[A-Za-z]?)((?:\([a-z0-9]+\))*)",
     re.IGNORECASE,
 )
 
@@ -20,6 +20,9 @@ def normalize_cfr_section(raw: str) -> tuple[str, str | None] | None:
 
     Examples:
         - ``"2 CFR § 200.414(f)"`` -> ``("200.414", "(f)")``
+        - ``"2 CFR § 180.300"`` -> ``("180.300", None)``
+        - ``"34 CFR § 668.22(a)"`` -> ``("668.22", "(a)")``
+        - ``"45 CFR § 75.414(f)"`` -> ``("75.414", "(f)")``
         - ``"§ 200.414"`` -> ``("200.414", None)``
         - ``"200.414(c)(1)"`` -> ``("200.414", "(c)(1)")``
         - ``"F1A01"`` -> ``None``

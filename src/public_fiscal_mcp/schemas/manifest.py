@@ -57,7 +57,10 @@ class CorpusManifest(BaseModel):
             "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | ---: | :--- | :--- |",
         ]
 
-        for source in sorted(self.sources, key=lambda s: (s.module.value, s.source_doc.value)):
+        for source in sorted(
+            self.sources,
+            key=lambda s: (s.module.value, s.source_doc.value, s.fiscal_year or 0, s.local_filename),
+        ):
             eff = source.effective_date.isoformat() if source.effective_date else "N/A"
             version_cell = (
                 source.version_label
@@ -78,11 +81,23 @@ class CorpusManifest(BaseModel):
                 f"| [Link]({source.official_url}) |"
             )
 
-        notes_entries = [s for s in sorted(self.sources, key=lambda s: s.source_doc.value) if s.notes]
+        notes_entries = [
+            s
+            for s in sorted(
+                self.sources,
+                key=lambda s: (s.source_doc.value, s.fiscal_year or 0, s.local_filename),
+            )
+            if s.notes
+        ]
         if notes_entries:
             lines.extend(["", "## Notes & Methodology Scope", ""])
             for entry in notes_entries:
-                lines.append(f"- **`{entry.source_doc.value}`:** {entry.notes}")
+                label = (
+                    f"{entry.source_doc.value} ({entry.version_label})"
+                    if entry.fiscal_year
+                    else entry.source_doc.value
+                )
+                lines.append(f"- **`{label}`:** {entry.notes}")
 
         lines.extend(
             [
@@ -93,7 +108,10 @@ class CorpusManifest(BaseModel):
                 "| :--- | :--- | ---: | :--- |",
             ]
         )
-        for source in sorted(self.sources, key=lambda s: (s.module.value, s.source_doc.value)):
+        for source in sorted(
+            self.sources,
+            key=lambda s: (s.module.value, s.source_doc.value, s.fiscal_year or 0, s.local_filename),
+        ):
             lines.append(
                 f"| `{source.source_doc.value}` | `{source.local_filename}` | {source.byte_size} | `{source.sha256}` |"
             )

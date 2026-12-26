@@ -164,6 +164,9 @@ def test_tokenize_regulatory_preserves_codes() -> None:
 
 def test_normalize_cfr_section() -> None:
     assert normalize_cfr_section("2 CFR § 200.414(f)") == ("200.414", "(f)")
+    assert normalize_cfr_section("2 CFR § 180.300") == ("180.300", None)
+    assert normalize_cfr_section("34 CFR § 668.22(a)") == ("668.22", "(a)")
+    assert normalize_cfr_section("45 CFR § 75.414(f)") == ("75.414", "(f)")
     assert normalize_cfr_section("§ 200.414") == ("200.414", None)
     assert normalize_cfr_section("200.414(c)(1)") == ("200.414", "(c)(1)")
     assert normalize_cfr_section("F1A01") is None

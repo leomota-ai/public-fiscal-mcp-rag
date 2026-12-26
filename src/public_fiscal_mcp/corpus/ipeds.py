@@ -37,6 +37,17 @@ IPEDS_F1A_DICT_CANDIDATES: tuple[tuple[int, str], ...] = (
     (2024, "https://nces.ed.gov/ipeds/datacenter/data/F2324_F1A_Dict.zip"),
     (2023, "https://nces.ed.gov/ipeds/datacenter/data/F2223_F1A_Dict.zip"),
     (2022, "https://nces.ed.gov/ipeds/datacenter/data/F2122_F1A_Dict.zip"),
+    (2021, "https://nces.ed.gov/ipeds/datacenter/data/F2021_F1A_Dict.zip"),
+)
+IPEDS_SFA_DICT_CANDIDATES: tuple[tuple[int, str], ...] = (
+    (2024, "https://nces.ed.gov/ipeds/datacenter/data/SFA2324_Dict.zip"),
+    (2023, "https://nces.ed.gov/ipeds/datacenter/data/SFA2223_Dict.zip"),
+    (2022, "https://nces.ed.gov/ipeds/datacenter/data/SFA2122_Dict.zip"),
+)
+IPEDS_EFFY_DICT_CANDIDATES: tuple[tuple[int, str], ...] = (
+    (2024, "https://nces.ed.gov/ipeds/datacenter/data/EFFY2024_Dict.zip"),
+    (2023, "https://nces.ed.gov/ipeds/datacenter/data/EFFY2023_Dict.zip"),
+    (2022, "https://nces.ed.gov/ipeds/datacenter/data/EFFY2022_Dict.zip"),
 )
 IPEDS_GLOSSARY_PAGE_URL = "https://surveys.nces.ed.gov/ipeds/public/glossary"
 IPEDS_GLOSSARY_API_CANDIDATES = (
@@ -456,11 +467,18 @@ def _read_xlsx_sheet_rows(xlsx_bytes: bytes, preferred_sheets: tuple[str, ...]) 
         return rows
 
 
-def parse_ipeds_f1a_dict_zip(
+def parse_ipeds_dict_zip(
     zip_path: Path,
     source_record: CorpusSourceRecord,
+    *,
+    survey_slug: str,
+    form_label: str,
+    component_label: str,
+    citation_prefix: str,
+    breadcrumb_root: str,
+    gasb_applicable: bool | None,
 ) -> list[RegulatoryChunk]:
-    """Parse an official NCES IPEDS F1A (Public GASB) data dictionary ZIP into chunks."""
+    """Parse an official NCES IPEDS XLSX-in-ZIP data dictionary into RegulatoryChunk objects."""
     with zipfile.ZipFile(zip_path) as zf:
         xlsx_names = [n for n in zf.namelist() if n.lower().endswith(".xlsx")]
         if not xlsx_names:
@@ -481,6 +499,7 @@ def parse_ipeds_f1a_dict_zip(
                     var_titles[row[name_idx].strip().upper()] = row[title_idx].strip()
 
     fy_label = f"FY{source_record.fiscal_year}" if source_record.fiscal_year else source_record.version_label
+    fy_part = f"fy{source_record.fiscal_year}" if source_record.fiscal_year else "undated"
     chunks: list[RegulatoryChunk] = []
 
     if desc_rows:
@@ -500,19 +519,19 @@ def parse_ipeds_f1a_dict_zip(
                 continue
             title = var_titles.get(var_name, var_name)
             body = f"{var_name} — {title}\n\n{description}" if title and title != var_name else f"{var_name}\n\n{description}"
-            citation_label = f"[IPEDS Finance Dictionary, GASB F1A, {fy_label}, {var_name}]"
-            breadcrumb = f"IPEDS Finance ({fy_label}) > Public GASB (F1A) > {var_name}"
-            chunk_id = f"{source_record.source_doc.value}::f1a::{var_name.lower()}"
+            citation_label = f"[{citation_prefix}, {fy_label}, {var_name}]"
+            breadcrumb = f"{breadcrumb_root} ({fy_label}) > {component_label} > {var_name}"
+            chunk_id = f"{source_record.source_doc.value}::{survey_slug}::{fy_part}::{var_name.lower()}"
             hierarchy = HierarchyPath(
-                form_or_survey=f"Finance (F1A - Public GASB, {fy_label})",
-                chapter_or_component="F1A Data Dictionary",
+                form_or_survey=f"{form_label} ({fy_label})",
+                chapter_or_component=component_label,
                 section=var_name,
                 variable_code=var_name,
             )
             metadata = RegulatoryChunkMetadata(
                 chunk_id=chunk_id,
                 module=CorpusModule.HIGHER_ED,
-                source_doc=SourceDocumentId.IPEDS_FINANCE_GASB,
+                source_doc=source_record.source_doc,
                 source_title=source_record.title,
                 issuing_agency=source_record.issuing_agency,
                 source_url=source_record.official_url,
@@ -520,7 +539,7 @@ def parse_ipeds_f1a_dict_zip(
                 version_label=source_record.version_label,
                 effective_date=source_record.effective_date,
                 fiscal_year=source_record.fiscal_year,
-                gasb_applicable=True,
+                gasb_applicable=gasb_applicable,
                 hierarchy=hierarchy,
                 breadcrumb=breadcrumb,
                 citation_label=citation_label,
@@ -533,20 +552,77 @@ def parse_ipeds_f1a_dict_zip(
     return chunks
 
 
-def fetch_ipeds_finance_gasb(
+def parse_ipeds_f1a_dict_zip(
+    zip_path: Path,
+    source_record: CorpusSourceRecord,
+) -> list[RegulatoryChunk]:
+    """Parse an official NCES IPEDS F1A (Public GASB) data dictionary ZIP into chunks."""
+    return parse_ipeds_dict_zip(
+        zip_path,
+        source_record,
+        survey_slug="f1a",
+        form_label="Finance (F1A - Public GASB)",
+        component_label="Public GASB (F1A)",
+        citation_prefix="IPEDS Finance Dictionary, GASB F1A",
+        breadcrumb_root="IPEDS Finance",
+        gasb_applicable=True,
+    )
+
+
+def parse_ipeds_sfa_dict_zip(
+    zip_path: Path,
+    source_record: CorpusSourceRecord,
+) -> list[RegulatoryChunk]:
+    """Parse an official NCES IPEDS Student Financial Aid (SFA) data dictionary ZIP into chunks."""
+    return parse_ipeds_dict_zip(
+        zip_path,
+        source_record,
+        survey_slug="sfa",
+        form_label="Student Financial Aid (SFA)",
+        component_label="SFA Data Dictionary",
+        citation_prefix="IPEDS SFA Dictionary",
+        breadcrumb_root="IPEDS SFA",
+        gasb_applicable=None,
+    )
+
+
+def parse_ipeds_effy_dict_zip(
+    zip_path: Path,
+    source_record: CorpusSourceRecord,
+) -> list[RegulatoryChunk]:
+    """Parse an official NCES IPEDS 12-Month Enrollment (EFFY) data dictionary ZIP into chunks."""
+    return parse_ipeds_dict_zip(
+        zip_path,
+        source_record,
+        survey_slug="effy",
+        form_label="12-Month Enrollment (EFFY)",
+        component_label="EFFY Data Dictionary",
+        citation_prefix="IPEDS EFFY Dictionary",
+        breadcrumb_root="IPEDS EFFY",
+        gasb_applicable=None,
+    )
+
+
+def _fetch_ipeds_dict_single(
     raw_dir: Path,
+    *,
+    candidates: Sequence[tuple[int, str]],
+    source_doc: SourceDocumentId,
+    filename_template: str,
+    title_template: str,
+    version_template: str,
+    notes: str,
     fiscal_year: int | None = None,
     client: httpx.Client | None = None,
 ) -> tuple[Path, CorpusSourceRecord]:
-    """Download the latest official NCES IPEDS F1A (Public Institutions — GASB) data dictionary ZIP."""
     raw_dir.mkdir(parents=True, exist_ok=True)
     owns_client = client is None
     http = client or httpx.Client(follow_redirects=True, timeout=60.0)
     chosen_url = ""
-    chosen_fy = fiscal_year or 2023
+    chosen_fy = fiscal_year or candidates[0][0]
     content = b""
     try:
-        for fy, candidate_url in IPEDS_F1A_DICT_CANDIDATES:
+        for fy, candidate_url in candidates:
             if fiscal_year is not None and fy != fiscal_year:
                 continue
             resp = http.get(candidate_url, headers=DEFAULT_HEADERS, timeout=60.0)
@@ -557,35 +633,150 @@ def fetch_ipeds_finance_gasb(
                 break
         if not content:
             raise RuntimeError(
-                "Could not locate an accessible NCES IPEDS F1A (GASB) data dictionary ZIP."
+                f"Could not locate an accessible NCES IPEDS dictionary ZIP for {source_doc.value}."
             )
     finally:
         if owns_client:
             http.close()
 
-    local_name = f"ipeds_finance_gasb_f1a_fy{chosen_fy}_dict.zip"
+    local_name = filename_template.format(fy=chosen_fy)
     output_path = raw_dir / local_name
     output_path.write_bytes(content)
 
     record = CorpusSourceRecord(
-        source_doc=SourceDocumentId.IPEDS_FINANCE_GASB,
+        source_doc=source_doc,
         module=CorpusModule.HIGHER_ED,
-        title=f"NCES IPEDS Finance Data Dictionary — F1A Public Institutions Using GASB (FY{chosen_fy})",
+        title=title_template.format(fy=chosen_fy),
         issuing_agency="National Center for Education Statistics (NCES)",
         official_url=HttpUrl(chosen_url),
-        version_label=f"FY{chosen_fy}-F1A",
+        version_label=version_template.format(fy=chosen_fy),
         effective_date=None,
         fiscal_year=chosen_fy,
         retrieved_at=datetime.now(UTC).date(),
         local_filename=local_name,
         sha256=compute_sha256(output_path),
         byte_size=output_path.stat().st_size,
+        notes=notes,
+    )
+    return output_path, record
+
+
+def fetch_ipeds_finance_gasb(
+    raw_dir: Path,
+    fiscal_year: int | None = None,
+    client: httpx.Client | None = None,
+) -> tuple[Path, CorpusSourceRecord]:
+    """Download the latest official NCES IPEDS F1A (Public Institutions — GASB) data dictionary ZIP."""
+    return _fetch_ipeds_dict_single(
+        raw_dir,
+        candidates=IPEDS_F1A_DICT_CANDIDATES,
+        source_doc=SourceDocumentId.IPEDS_FINANCE_GASB,
+        filename_template="ipeds_finance_gasb_f1a_fy{fy}_dict.zip",
+        title_template="NCES IPEDS Finance Data Dictionary — F1A Public Institutions Using GASB (FY{fy})",
+        version_template="FY{fy}-F1A",
         notes=(
             "Official NCES IPEDS F1A data dictionary workbook (XLSX in ZIP) containing variable codes "
             "and GASB reporting definitions for public degree-granting institutions."
         ),
+        fiscal_year=fiscal_year,
+        client=client,
     )
-    return output_path, record
+
+
+def fetch_ipeds_finance_gasb_multi_year(
+    raw_dir: Path,
+    fiscal_years: Sequence[int] = (2024, 2023, 2022, 2021),
+    client: httpx.Client | None = None,
+) -> list[tuple[Path, CorpusSourceRecord]]:
+    """Download all available NCES IPEDS F1A (Public GASB) data dictionary ZIPs across fiscal years."""
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    owns_client = client is None
+    http = client or httpx.Client(follow_redirects=True, timeout=60.0)
+    results: list[tuple[Path, CorpusSourceRecord]] = []
+    try:
+        for fy, candidate_url in IPEDS_F1A_DICT_CANDIDATES:
+            if fy not in fiscal_years:
+                continue
+            try:
+                resp = http.get(candidate_url, headers=DEFAULT_HEADERS, timeout=60.0)
+            except httpx.HTTPError:
+                continue
+            if resp.status_code != 200 or resp.content[:2] != b"PK":
+                continue
+            local_name = f"ipeds_finance_gasb_f1a_fy{fy}_dict.zip"
+            output_path = raw_dir / local_name
+            output_path.write_bytes(resp.content)
+            record = CorpusSourceRecord(
+                source_doc=SourceDocumentId.IPEDS_FINANCE_GASB,
+                module=CorpusModule.HIGHER_ED,
+                title=f"NCES IPEDS Finance Data Dictionary — F1A Public Institutions Using GASB (FY{fy})",
+                issuing_agency="National Center for Education Statistics (NCES)",
+                official_url=HttpUrl(candidate_url),
+                version_label=f"FY{fy}-F1A",
+                effective_date=None,
+                fiscal_year=fy,
+                retrieved_at=datetime.now(UTC).date(),
+                local_filename=local_name,
+                sha256=compute_sha256(output_path),
+                byte_size=output_path.stat().st_size,
+                notes=(
+                    "Official NCES IPEDS F1A data dictionary workbook (XLSX in ZIP) containing "
+                    "variable codes and GASB reporting definitions for public degree-granting institutions."
+                ),
+            )
+            results.append((output_path, record))
+        if not results:
+            raise RuntimeError(
+                "Could not locate any accessible NCES IPEDS F1A (GASB) data dictionary ZIP."
+            )
+    finally:
+        if owns_client:
+            http.close()
+    return results
+
+
+def fetch_ipeds_sfa(
+    raw_dir: Path,
+    fiscal_year: int | None = None,
+    client: httpx.Client | None = None,
+) -> tuple[Path, CorpusSourceRecord]:
+    """Download the latest official NCES IPEDS Student Financial Aid (SFA) data dictionary ZIP."""
+    return _fetch_ipeds_dict_single(
+        raw_dir,
+        candidates=IPEDS_SFA_DICT_CANDIDATES,
+        source_doc=SourceDocumentId.IPEDS_SFA,
+        filename_template="ipeds_sfa_fy{fy}_dict.zip",
+        title_template="NCES IPEDS Student Financial Aid Data Dictionary — SFA (FY{fy})",
+        version_template="FY{fy}-SFA",
+        notes=(
+            "Official NCES IPEDS SFA data dictionary workbook (XLSX in ZIP) covering Pell grants, "
+            "loans, and institutional student financial aid definitions."
+        ),
+        fiscal_year=fiscal_year,
+        client=client,
+    )
+
+
+def fetch_ipeds_effy(
+    raw_dir: Path,
+    fiscal_year: int | None = None,
+    client: httpx.Client | None = None,
+) -> tuple[Path, CorpusSourceRecord]:
+    """Download the latest official NCES IPEDS 12-Month Enrollment (EFFY) data dictionary ZIP."""
+    return _fetch_ipeds_dict_single(
+        raw_dir,
+        candidates=IPEDS_EFFY_DICT_CANDIDATES,
+        source_doc=SourceDocumentId.IPEDS_EFFY,
+        filename_template="ipeds_effy_fy{fy}_dict.zip",
+        title_template="NCES IPEDS 12-Month Enrollment Data Dictionary — EFFY (FY{fy})",
+        version_template="FY{fy}-EFFY",
+        notes=(
+            "Official NCES IPEDS EFFY data dictionary workbook (XLSX in ZIP) covering 12-month "
+            "unduplicated headcount and enrollment definitions for per-student fiscal metrics."
+        ),
+        fiscal_year=fiscal_year,
+        client=client,
+    )
 
 
 def fetch_ipeds_glossary(

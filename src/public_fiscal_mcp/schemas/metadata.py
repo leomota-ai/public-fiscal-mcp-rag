@@ -19,12 +19,19 @@ class CorpusModule(StrEnum):
 class SourceDocumentId(StrEnum):
     """Canonical identifiers for public-domain federal sources (17 U.S.C. § 105)."""
 
+    CFR_2_PART_25 = "2_cfr_part_25"
+    CFR_2_PART_170 = "2_cfr_part_170"
+    CFR_2_PART_180 = "2_cfr_part_180"
     CFR_2_PART_200 = "2_cfr_part_200"
+    CFR_34_PART_668 = "34_cfr_part_668"
+    CFR_45_PART_75 = "45_cfr_part_75"
     GAO_GREEN_BOOK = "gao_green_book"
     GAO_COST_GUIDE = "gao_cost_estimating_guide"
     OMB_CIRCULAR_A11 = "omb_circular_a11"
     NIST_AI_RMF = "nist_ai_rmf"
     IPEDS_FINANCE_GASB = "ipeds_finance_gasb"
+    IPEDS_SFA = "ipeds_sfa"
+    IPEDS_EFFY = "ipeds_effy"
     IPEDS_GLOSSARY = "ipeds_glossary"
     COLLEGE_SCORECARD_TECH = "college_scorecard_tech_doc"
 
