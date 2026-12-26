@@ -14,6 +14,12 @@
   ]);
 
   let bundle = null;
+  let shardedMode = false;
+  let shardMetaBySource = new Map();
+  let loadedShards = new Set();
+  let inflightShards = new Map();
+  let totalExpectedChunks = 0;
+  let totalDocLen = 0;
   let docTokens = [];
   let docLengths = [];
   let avgDocLen = 1;
@@ -45,14 +51,7 @@
     return out;
   }
 
-  function buildIndexes(chunks) {
-    docTokens = [];
-    docLengths = [];
-    docFreq = new Map();
-    byCfrSection = new Map();
-    byVariableCode = new Map();
-
-    let totalLen = 0;
+  function indexChunks(chunks) {
     for (let i = 0; i < chunks.length; i += 1) {
       const c = chunks[i];
       const indexText = `${c.citation_label} ${c.breadcrumb} ${c.text}`;
@@ -68,7 +67,7 @@
       }
       docTokens.push(tf);
       docLengths.push(toks.length);
-      totalLen += toks.length;
+      totalDocLen += toks.length;
 
       if (c.section) {
         const key = c.section.toLowerCase();
@@ -81,7 +80,83 @@
         byVariableCode.get(key).push(c);
       }
     }
-    avgDocLen = chunks.length > 0 ? totalLen / chunks.length : 1;
+    avgDocLen = docLengths.length > 0 ? totalDocLen / docLengths.length : 1;
+  }
+
+  function buildIndexes(chunks) {
+    docTokens = [];
+    docLengths = [];
+    totalDocLen = 0;
+    docFreq = new Map();
+    byCfrSection = new Map();
+    byVariableCode = new Map();
+    indexChunks(chunks);
+  }
+
+  function updateStatusLoaded() {
+    const status = document.getElementById("corpus-status");
+    if (!status || !bundle) return;
+    if (shardedMode) {
+      status.textContent =
+        `Sharded mode ready: ${loadedShards.size}/${shardMetaBySource.size} source shard(s) loaded ` +
+        `(${bundle.chunks.length.toLocaleString()}/${totalExpectedChunks.toLocaleString()} chunks cached). ` +
+        `Shards lazy-load on demand.`;
+    } else {
+      status.textContent =
+        `Loaded ${bundle.chunks.length.toLocaleString()} U.S. federal public-domain chunks ` +
+        `across ${bundle.manifest.sources.length} official sources. Ready for instant browser search.`;
+    }
+  }
+
+  async function ensureShardLoaded(sourceId) {
+    if (!shardedMode || loadedShards.has(sourceId)) return;
+    const meta = shardMetaBySource.get(sourceId);
+    if (!meta) return;
+    if (inflightShards.has(sourceId)) {
+      await inflightShards.get(sourceId);
+      return;
+    }
+    const promise = (async () => {
+      const resp = await fetch(`./${meta.path}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} loading shard ${sourceId}`);
+      const payload = await resp.json();
+      const newChunks = Array.isArray(payload.chunks) ? payload.chunks : [];
+      bundle.chunks.push(...newChunks);
+      indexChunks(newChunks);
+      loadedShards.add(sourceId);
+      inflightShards.delete(sourceId);
+      updateStatusLoaded();
+    })();
+    inflightShards.set(sourceId, promise);
+    await promise;
+  }
+
+  async function ensureShardsLoaded(sourceIds) {
+    if (!shardedMode) return;
+    const needed = sourceIds.filter((id) => shardMetaBySource.has(id) && !loadedShards.has(id));
+    if (!needed.length) return;
+    const status = document.getElementById("corpus-status");
+    if (status) {
+      status.textContent = `Loading ${needed.length} source shard(s): ${needed.join(", ")}...`;
+    }
+    await Promise.all(needed.map((id) => ensureShardLoaded(id)));
+  }
+
+  function allShardIds() {
+    return Array.from(shardMetaBySource.keys());
+  }
+
+  function cfrShardIds() {
+    return allShardIds().filter((id) => id.includes("_cfr_"));
+  }
+
+  function ipedsShardIds() {
+    const extras = new Set([
+      "college_scorecard_tech_doc",
+      "fac_data_dictionary",
+      "usaspending_daims",
+    ]);
+    return allShardIds().filter((id) => id.startsWith("ipeds_") || extras.has(id));
   }
 
   function bm25Search(query, sourceFilter, topK) {
@@ -219,7 +294,7 @@
       grouped.set(s.source_doc, prev);
     }
     const entries = Array.from(grouped.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-    const totalChunks = (bundle.chunks || []).length;
+    const totalChunks = shardedMode ? totalExpectedChunks : (bundle.chunks || []).length;
 
     const searchSel = document.getElementById("search-source");
     if (searchSel) {
@@ -269,13 +344,17 @@
       .join("");
   }
 
-  function handleSearch(event) {
+  async function handleSearch(event) {
     if (event) event.preventDefault();
     const query = document.getElementById("search-query").value.trim();
     const sourceFilter = document.getElementById("search-source").value;
     const topK = Number(document.getElementById("search-topk").value) || 5;
     const out = document.getElementById("search-results");
     if (!query || !bundle) return;
+
+    if (shardedMode) {
+      await ensureShardsLoaded(sourceFilter ? [sourceFilter] : allShardIds());
+    }
 
     const hits = bm25Search(query, sourceFilter, topK);
     const reason = checkAbstention(query, hits);
@@ -294,11 +373,15 @@
     out.innerHTML = html;
   }
 
-  function handleCfrLookup(event) {
+  async function handleCfrLookup(event) {
     if (event) event.preventDefault();
     const raw = document.getElementById("cfr-input").value.trim();
     const out = document.getElementById("cfr-results");
     if (!raw || !bundle) return;
+
+    if (shardedMode) {
+      await ensureShardsLoaded(cfrShardIds());
+    }
 
     const matches = lookupCfr(raw);
     if (!matches.length) {
@@ -315,11 +398,15 @@
     out.innerHTML = html;
   }
 
-  function handleIpedsLookup(event) {
+  async function handleIpedsLookup(event) {
     if (event) event.preventDefault();
     const raw = document.getElementById("ipeds-input").value.trim();
     const out = document.getElementById("ipeds-results");
     if (!raw || !bundle) return;
+
+    if (shardedMode) {
+      await ensureShardsLoaded(ipedsShardIds());
+    }
 
     const exact = byVariableCode.get(raw.toLowerCase()) || [];
     if (!exact.length) {
@@ -331,13 +418,17 @@
     out.innerHTML = html;
   }
 
-  function handleCompare(event) {
+  async function handleCompare(event) {
     if (event) event.preventDefault();
     const topic = document.getElementById("compare-topic").value.trim();
     const srcA = document.getElementById("compare-source-a").value;
     const srcB = document.getElementById("compare-source-b").value;
     const out = document.getElementById("compare-results");
     if (!topic || !bundle) return;
+
+    if (shardedMode) {
+      await ensureShardsLoaded([srcA, srcB]);
+    }
 
     const hitsA = bm25Search(topic, srcA, 3);
     const hitsB = bm25Search(topic, srcB, 3);
@@ -400,17 +491,33 @@
 
     const status = document.getElementById("corpus-status");
     try {
+      const idxResp = await fetch("./shards/index.json");
+      if (idxResp.ok) {
+        const indexPayload = await idxResp.json();
+        shardedMode = true;
+        shardMetaBySource = new Map();
+        for (const s of indexPayload.shards || []) {
+          shardMetaBySource.set(s.source_doc, s);
+        }
+        totalExpectedChunks = Number(indexPayload.total_chunks || 0);
+        bundle = { manifest: indexPayload.manifest, chunks: [] };
+        buildIndexes([]);
+        populateSourceSelects();
+        renderManifest();
+        updateStatusLoaded();
+        return;
+      }
+
       const resp = await fetch("./corpus_bundle.json");
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       bundle = await resp.json();
+      shardedMode = false;
       buildIndexes(bundle.chunks || []);
       populateSourceSelects();
       renderManifest();
-      status.textContent =
-        `Loaded ${bundle.chunks.length.toLocaleString()} U.S. federal public-domain chunks ` +
-        `across ${bundle.manifest.sources.length} official sources. Ready for instant browser search.`;
+      updateStatusLoaded();
     } catch (err) {
-      status.textContent = `Failed to load corpus_bundle.json: ${err.message}`;
+      status.textContent = `Failed to load corpus bundle: ${err.message}`;
     }
   }
 

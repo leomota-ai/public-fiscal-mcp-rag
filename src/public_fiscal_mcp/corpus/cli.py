@@ -12,11 +12,25 @@ from typing import Literal
 
 from pydantic import HttpUrl
 
+from public_fiscal_mcp.corpus.dictionaries import (
+    fetch_college_scorecard_dictionary,
+    fetch_fac_data_dictionary,
+    fetch_usaspending_data_dictionary,
+    parse_college_scorecard_xlsx,
+    parse_fac_dictionary_html,
+    parse_usaspending_dictionary_json,
+)
 from public_fiscal_mcp.corpus.ecfr import (
     ECFR_PART_SPECS,
     fetch_ecfr_part,
     fetch_ecfr_part_200,
     parse_ecfr_xml,
+)
+from public_fiscal_mcp.corpus.federal_docs import (
+    FEDERAL_PDF_SPECS,
+    build_local_pdf_record,
+    fetch_federal_pdf,
+    parse_structured_pdf,
 )
 from public_fiscal_mcp.corpus.gao import fetch_gao_green_book, parse_gao_green_book_pdf
 from public_fiscal_mcp.corpus.hf_dataset import (
@@ -81,6 +95,33 @@ def _parse_record_chunks(record: CorpusSourceRecord, raw_dir: Path) -> list[Regu
         return parse_ipeds_effy_dict_zip(raw_path, record)
     if record.source_doc == SourceDocumentId.IPEDS_GLOSSARY:
         return load_ipeds_glossary_file(raw_path, record)
+    if record.source_doc in {
+        SourceDocumentId.GAO_YELLOW_BOOK,
+        SourceDocumentId.OMB_COMPLIANCE_SUPPLEMENT,
+        SourceDocumentId.NSF_PAPPG,
+        SourceDocumentId.NIH_GPS,
+        SourceDocumentId.ED_FSA_HANDBOOK,
+        SourceDocumentId.NIST_AI_RMF,
+        SourceDocumentId.OMB_CIRCULAR_A11,
+        SourceDocumentId.OMB_CIRCULAR_A123,
+        SourceDocumentId.GAO_COST_GUIDE,
+        SourceDocumentId.GAO_FRAUD_RISK_FRAMEWORK,
+    }:
+        return parse_structured_pdf(raw_path, record)
+    if record.source_doc == SourceDocumentId.COLLEGE_SCORECARD_TECH:
+        if raw_path.suffix.lower() == ".xlsx":
+            return parse_college_scorecard_xlsx(raw_path, record)
+        return parse_structured_pdf(raw_path, record)
+    if record.source_doc == SourceDocumentId.FAC_DATA_DICTIONARY:
+        return parse_fac_dictionary_html(
+            raw_path.read_text(encoding="utf-8", errors="replace"),
+            record,
+        )
+    if record.source_doc == SourceDocumentId.USASPENDING_DAIMS:
+        return parse_usaspending_dictionary_json(
+            raw_path.read_text(encoding="utf-8", errors="replace"),
+            record,
+        )
     raise ValueError(f"Unsupported source document: {record.source_doc.value}")
 
 
@@ -204,10 +245,136 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
             except Exception as exc:
                 print(f"[skip] ipeds_glossary: {exc}")
 
+    if "gao-yellow-book" in selected:
+        yb_spec = FEDERAL_PDF_SPECS["gao_yellow_book_2024"]
+        print(f"[fetch] Fetching {yb_spec.title}...")
+        _, yb_rec = fetch_federal_pdf(yb_spec, raw_dir=raw_dir)
+        records.append(yb_rec)
+
+    if "omb-compliance" in selected:
+        for spec_id in ("omb_cs_2026_part1", "omb_cs_2026_part3", "omb_cs_2026_part6"):
+            omb_spec = FEDERAL_PDF_SPECS[spec_id]
+            print(f"[fetch] Fetching {omb_spec.title}...")
+            _, omb_rec = fetch_federal_pdf(omb_spec, raw_dir=raw_dir)
+            records.append(omb_rec)
+
+    if "nsf-pappg" in selected:
+        nsf_spec = FEDERAL_PDF_SPECS["nsf_pappg_24_1"]
+        print(f"[fetch] Fetching {nsf_spec.title}...")
+        _, nsf_rec = fetch_federal_pdf(nsf_spec, raw_dir=raw_dir)
+        records.append(nsf_rec)
+
+    if "nist-ai" in selected:
+        for spec_id in ("nist_ai_rmf_1_0", "nist_ai_600_1"):
+            nist_spec = FEDERAL_PDF_SPECS[spec_id]
+            print(f"[fetch] Fetching {nist_spec.title}...")
+            _, nist_rec = fetch_federal_pdf(nist_spec, raw_dir=raw_dir)
+            records.append(nist_rec)
+
+    if "omb-a11" in selected:
+        for spec_id in ("omb_a11_2025_s10", "omb_a11_2025_s20", "omb_a11_2025_s120", "omb_a11_2025_s200"):
+            a11_spec = FEDERAL_PDF_SPECS[spec_id]
+            print(f"[fetch] Fetching {a11_spec.title}...")
+            _, a11_rec = fetch_federal_pdf(a11_spec, raw_dir=raw_dir)
+            records.append(a11_rec)
+
+    if "omb-a123" in selected:
+        a123_spec = FEDERAL_PDF_SPECS["omb_a123_m16_17"]
+        print(f"[fetch] Fetching {a123_spec.title}...")
+        _, a123_rec = fetch_federal_pdf(a123_spec, raw_dir=raw_dir)
+        records.append(a123_rec)
+
+    if "gao-cost" in selected:
+        cost_spec = FEDERAL_PDF_SPECS["gao_cost_guide_2020"]
+        print(f"[fetch] Fetching {cost_spec.title}...")
+        _, cost_rec = fetch_federal_pdf(cost_spec, raw_dir=raw_dir)
+        records.append(cost_rec)
+
+    if "gao-fraud" in selected:
+        fraud_spec = FEDERAL_PDF_SPECS["gao_fraud_risk_2015"]
+        print(f"[fetch] Fetching {fraud_spec.title}...")
+        _, fraud_rec = fetch_federal_pdf(fraud_spec, raw_dir=raw_dir)
+        records.append(fraud_rec)
+
+    if "college-scorecard" in selected:
+        sc_pdf_spec = FEDERAL_PDF_SPECS["college_scorecard_tech_pdf"]
+        print(f"[fetch] Fetching {sc_pdf_spec.title}...")
+        _, sc_pdf_rec = fetch_federal_pdf(sc_pdf_spec, raw_dir=raw_dir)
+        records.append(sc_pdf_rec)
+        print("[fetch] Fetching College Scorecard Data Dictionary (XLSX)...")
+        _, sc_dict_rec = fetch_college_scorecard_dictionary(raw_dir=raw_dir)
+        records.append(sc_dict_rec)
+
+    if "fac-dict" in selected:
+        print("[fetch] Fetching Federal Audit Clearinghouse (FAC) Current Data Dictionary...")
+        _, fac_rec = fetch_fac_data_dictionary(raw_dir=raw_dir)
+        records.append(fac_rec)
+
+    if "usaspending-daims" in selected:
+        print("[fetch] Fetching USAspending.gov DAIMS / GSDM Data Dictionary...")
+        _, usa_rec = fetch_usaspending_data_dictionary(raw_dir=raw_dir)
+        records.append(usa_rec)
+
+    if args.nih_gps_file:
+        src_file = Path(args.nih_gps_file)
+        if not src_file.exists():
+            print(f"[error] NIH GPS PDF not found: {src_file}", file=sys.stderr)
+            return 1
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        local_name = f"nih_gps_{src_file.stem}.pdf"
+        dest_path = raw_dir / local_name
+        shutil.copy2(src_file, dest_path)
+        records.append(
+            build_local_pdf_record(
+                source_doc=SourceDocumentId.NIH_GPS,
+                module=CorpusModule.COMPLIANCE,
+                title="NIH Grants Policy Statement (NIHGPS)",
+                issuing_agency="National Institutes of Health (NIH)",
+                official_url="https://grants.nih.gov/grants/policy/nihgps.htm",
+                version_label="NIHGPS-local",
+                local_filename=local_name,
+                local_path=dest_path,
+                notes="Imported from locally downloaded official NIH Grants Policy Statement PDF.",
+            )
+        )
+
+    if args.ed_fsa_file:
+        src_file = Path(args.ed_fsa_file)
+        if not src_file.exists():
+            print(f"[error] ED FSA Handbook PDF not found: {src_file}", file=sys.stderr)
+            return 1
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        local_name = f"ed_fsa_handbook_{src_file.stem}.pdf"
+        dest_path = raw_dir / local_name
+        shutil.copy2(src_file, dest_path)
+        records.append(
+            build_local_pdf_record(
+                source_doc=SourceDocumentId.ED_FSA_HANDBOOK,
+                module=CorpusModule.HIGHER_ED,
+                title="U.S. Department of Education Federal Student Aid (FSA) Handbook",
+                issuing_agency="U.S. Department of Education (Federal Student Aid)",
+                official_url="https://fsapartners.ed.gov/knowledge-center/library/handbook/2024-2025",
+                version_label="FSA-Handbook-local",
+                local_filename=local_name,
+                local_path=dest_path,
+                notes="Imported from locally downloaded official ED FSA Handbook PDF.",
+            )
+        )
+
     updated = _write_grouped_chunks(records, raw_dir, processed_dir)
-    manifest = CorpusManifest(generated_at=datetime.now(UTC), sources=updated)
+    if args.merge and (corpus_dir / "manifest.json").exists():
+        existing_manifest = load_manifest(corpus_dir / "manifest.json")
+        replaced_docs = {rec.source_doc for rec in updated}
+        kept = [rec for rec in existing_manifest.sources if rec.source_doc not in replaced_docs]
+        all_sources = sorted(
+            [*kept, *updated],
+            key=lambda r: (r.source_doc.value, r.fiscal_year or 0, r.local_filename),
+        )
+    else:
+        all_sources = updated
+    manifest = CorpusManifest(generated_at=datetime.now(UTC), sources=all_sources)
     md_path, json_path = write_manifest(manifest, corpus_dir)
-    print(f"[manifest] Wrote {md_path} and {json_path}")
+    print(f"[manifest] Wrote {md_path} and {json_path} ({len(all_sources)} records)")
     return 0
 
 
@@ -294,6 +461,7 @@ def _cmd_export_static_bundle(args: argparse.Namespace) -> int:
             output_dir,
             static_template_dir=template_dir,
             profile=profile,
+            shard_by_source=bool(args.sharded),
         )
     except (FileNotFoundError, ValueError) as exc:
         print(f"[error] {exc}", file=sys.stderr)
@@ -335,6 +503,7 @@ def _cmd_build_release(args: argparse.Namespace) -> int:
             releases_dir,
             repo_id=args.repo_id,
             static_template_dir=template_dir,
+            shard_by_source=True if args.sharded else None,
         )
     except (FileNotFoundError, ValueError) as exc:
         print(f"[error] {exc}", file=sys.stderr)
@@ -403,9 +572,40 @@ def build_parser() -> argparse.ArgumentParser:
     fetch_p.add_argument(
         "--sources",
         nargs="+",
-        choices=["ecfr", "ecfr-core", "gao", "ipeds"],
+        choices=[
+            "ecfr",
+            "ecfr-core",
+            "gao",
+            "ipeds",
+            "gao-yellow-book",
+            "omb-compliance",
+            "nsf-pappg",
+            "nist-ai",
+            "omb-a11",
+            "omb-a123",
+            "gao-cost",
+            "gao-fraud",
+            "college-scorecard",
+            "fac-dict",
+            "usaspending-daims",
+        ],
         default=["ecfr", "gao", "ipeds"],
         help="Subset of sources to collect ('ecfr' fetches all v0.2 CFR parts; 'ecfr-core' fetches Part 200 only).",
+    )
+    fetch_p.add_argument(
+        "--merge",
+        action="store_true",
+        help="Merge fetched source records into existing manifest.json instead of replacing it.",
+    )
+    fetch_p.add_argument(
+        "--nih-gps-file",
+        default=None,
+        help="Optional path to a locally downloaded official NIH Grants Policy Statement PDF.",
+    )
+    fetch_p.add_argument(
+        "--ed-fsa-file",
+        default=None,
+        help="Optional path to a locally downloaded official ED FSA Handbook PDF.",
     )
     fetch_p.add_argument("--data-dir", default="data", help="Base data directory (default: data).")
     fetch_p.add_argument("--ecfr-date", default=None, help="Optional YYYY-MM-DD snapshot date for 2 CFR Part 200.")
@@ -488,7 +688,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--profile",
         choices=list(PROFILE_NAMES),
         default=None,
-        help="Optional release version profile to export (e.g. v0.1, v0.2).",
+        help="Optional release version profile to export (e.g. v0.1, v0.2, v0.3).",
+    )
+    static_p.add_argument(
+        "--sharded",
+        action="store_true",
+        help="Emit per-source lazy-loaded JSON shards (shards/index.json + shards/<source_doc>.json).",
     )
     static_p.set_defaults(func=_cmd_export_static_bundle)
 
@@ -535,6 +740,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--template-dir",
         default="deploy/hf_static_space",
         help="Static web template directory to copy into static-site/.",
+    )
+    rel_p.add_argument(
+        "--sharded",
+        action="store_true",
+        help="Force per-source JSON sharding (enabled automatically for v0.3+).",
     )
     rel_p.set_defaults(func=_cmd_build_release)
 

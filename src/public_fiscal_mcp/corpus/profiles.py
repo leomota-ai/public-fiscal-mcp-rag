@@ -90,6 +90,71 @@ CORPUS_PROFILES: dict[str, CorpusProfile] = {
             }
         ),
     ),
+    "v0.3": CorpusProfile(
+        version="v0.3",
+        description=(
+            "All v0.2 sources plus GAO Yellow Book (GAGAS 2024), OMB Compliance Supplement "
+            "(2 CFR Part 200 App. XI, Parts 1/3/6), NSF PAPPG (24-1), and optional local-file "
+            "ingest for NIH GPS and ED FSA Handbook."
+        ),
+        sources=frozenset(
+            {
+                SourceDocumentId.CFR_2_PART_200,
+                SourceDocumentId.CFR_2_PART_25,
+                SourceDocumentId.CFR_2_PART_170,
+                SourceDocumentId.CFR_2_PART_180,
+                SourceDocumentId.CFR_34_PART_668,
+                SourceDocumentId.CFR_45_PART_75,
+                SourceDocumentId.GAO_GREEN_BOOK,
+                SourceDocumentId.GAO_YELLOW_BOOK,
+                SourceDocumentId.OMB_COMPLIANCE_SUPPLEMENT,
+                SourceDocumentId.NSF_PAPPG,
+                SourceDocumentId.NIH_GPS,
+                SourceDocumentId.ED_FSA_HANDBOOK,
+                SourceDocumentId.IPEDS_FINANCE_GASB,
+                SourceDocumentId.IPEDS_SFA,
+                SourceDocumentId.IPEDS_EFFY,
+                SourceDocumentId.IPEDS_GLOSSARY,
+            }
+        ),
+    ),
+    "v0.4": CorpusProfile(
+        version="v0.4",
+        description=(
+            "All v0.3 sources plus NIST AI RMF 1.0 & AI 600-1, OMB Circular A-11 (selected) "
+            "& A-123 / M-16-17, GAO Cost Estimating Guide & Fraud Risk Framework, College Scorecard "
+            "Technical Documentation & Dictionary, FAC Current SF-SAC Data Dictionary, and "
+            "USAspending DAIMS / GSDM Data Dictionary."
+        ),
+        sources=frozenset(
+            {
+                SourceDocumentId.CFR_2_PART_200,
+                SourceDocumentId.CFR_2_PART_25,
+                SourceDocumentId.CFR_2_PART_170,
+                SourceDocumentId.CFR_2_PART_180,
+                SourceDocumentId.CFR_34_PART_668,
+                SourceDocumentId.CFR_45_PART_75,
+                SourceDocumentId.GAO_GREEN_BOOK,
+                SourceDocumentId.GAO_YELLOW_BOOK,
+                SourceDocumentId.GAO_COST_GUIDE,
+                SourceDocumentId.GAO_FRAUD_RISK_FRAMEWORK,
+                SourceDocumentId.OMB_CIRCULAR_A11,
+                SourceDocumentId.OMB_CIRCULAR_A123,
+                SourceDocumentId.OMB_COMPLIANCE_SUPPLEMENT,
+                SourceDocumentId.NSF_PAPPG,
+                SourceDocumentId.NIH_GPS,
+                SourceDocumentId.ED_FSA_HANDBOOK,
+                SourceDocumentId.NIST_AI_RMF,
+                SourceDocumentId.FAC_DATA_DICTIONARY,
+                SourceDocumentId.USASPENDING_DAIMS,
+                SourceDocumentId.IPEDS_FINANCE_GASB,
+                SourceDocumentId.IPEDS_SFA,
+                SourceDocumentId.IPEDS_EFFY,
+                SourceDocumentId.IPEDS_GLOSSARY,
+                SourceDocumentId.COLLEGE_SCORECARD_TECH,
+            }
+        ),
+    ),
 }
 
 PROFILE_NAMES: tuple[str, ...] = tuple(CORPUS_PROFILES.keys())

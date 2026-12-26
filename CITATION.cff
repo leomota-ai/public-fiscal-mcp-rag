@@ -6,7 +6,7 @@ type: software
 authors:
   - family-names: Mota
     given-names: Lucas
-version: 0.2.0
+version: 0.4.0
 date-released: "2026-12-26"
 doi: "10.5281/zenodo.25580567"
 repository-code: "https://github.com/leomota-ai/public-fiscal-mcp-rag"
